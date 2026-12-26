@@ -21,6 +21,11 @@ import nbt_aa_installer as installer
 import wireless
 
 
+class _Sink:
+    def line(self, text):
+        pass
+
+
 def answering(parts, code=0):
     """A head unit that gives the same answer to everything and remembers what it was asked."""
     sent = []
@@ -235,6 +240,71 @@ class Stick(unittest.TestCase):
     def test_the_package_is_not_changed(self):
         self.build()
         self.assertNotIn('remote.conf', str([entry['target'] for entry in installer.load_manifest()['files']]))
+
+
+class Settings(unittest.TestCase):
+    """Reading and writing the audio gain and the persistent-logging flag, as files under NbtAndroidAutoRT."""
+
+    def unit(self, gain='', logging=False):
+        files, sent = {}, []
+
+        def run(command, check=True, **more):
+            sent.append(command)
+            if command.startswith('rm '):
+                for name in (bridge.GAIN_FILE, bridge.SESSION_LOGS):
+                    files.pop(name, None) if name in command else None
+                return 0, b'', b''
+            out = '@@gain\n%s\n@@logging\n%s\n' % (gain, 'x' if logging else '')
+            return 0, out.encode(), b''
+
+        def put(data, target, mode):
+            files[target.rsplit('/', 1)[1]] = data.decode()
+            sent.append('PUT ' + target)
+
+        return types.SimpleNamespace(run=run, put=put, files=files, sent=sent)
+
+    @staticmethod
+    def _session(unit):
+        def run(work, *a):
+            try:
+                return json.dumps(dict(work(unit) or {}, ok=True))
+            except Exception as exc:
+                return json.dumps({'ok': False, 'kind': 'other', 'detail': str(exc)})
+        return run
+
+    def read(self, unit):
+        with mock.patch.object(bridge, 'installer', installer), mock.patch.object(bridge, 'wifi', wireless), \
+                mock.patch.object(bridge, 'session', self._session(unit)):
+            return json.loads(bridge.settings('h', 1, 'root', ''))
+
+    def act(self, name, unit, *args):
+        with mock.patch.object(bridge, 'installer', installer), mock.patch.object(bridge, 'session', self._session(unit)):
+            return json.loads(getattr(bridge, name)('h', 1, 'root', '', *args, _Sink()))
+
+    def test_read(self):
+        self.assertEqual(self.read(self.unit(gain='6')), {'ok': True, 'gain': 6, 'logging': False})
+        self.assertEqual(self.read(self.unit(gain='', logging=True))['gain'], 0)
+        self.assertTrue(self.read(self.unit(logging=True))['logging'])
+        self.assertEqual(self.read(self.unit(gain='bad'))['gain'], 0)
+
+    def test_set_gain(self):
+        unit = self.unit()
+        self.assertEqual(self.act('set_gain', unit, 6)['gain'], 6)
+        self.assertEqual(unit.files[bridge.GAIN_FILE], '6\n')
+        self.act('set_gain', unit, 0)
+        self.assertNotIn(bridge.GAIN_FILE, unit.files)
+        for bad in (1, 25, -30):
+            self.assertFalse(self.act('set_gain', unit, bad)['ok'])
+        for command in unit.sent:
+            if not command.startswith('PUT'):
+                self.assertIsNone(installer.refused(command), command)
+
+    def test_set_logging(self):
+        unit = self.unit()
+        self.act('set_logging', unit, True)
+        self.assertEqual(unit.files[bridge.SESSION_LOGS], '')
+        self.act('set_logging', unit, False)
+        self.assertNotIn(bridge.SESSION_LOGS, unit.files)
 
 
 class English(unittest.TestCase):

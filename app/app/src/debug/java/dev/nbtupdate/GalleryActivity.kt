@@ -135,7 +135,7 @@ class GalleryActivity : ComponentActivity() {
             onAir.copy(stage = Stage.Restarting(SystemClock.elapsedRealtime() - 47_000), link = Link.Refused),
             onAir.copy(stage = Stage.Done(after, fresh = true)),
             inCar.copy(stage = Stage.NoCable, link = Link.None, access = access, book = book),
-            inCar.copy(stage = Stage.Done(after, fresh = false), access = access),
+            inCar.copy(stage = Stage.Done(after, fresh = false), access = access, settings = Settings(6, true)),
             inCar.copy(stage = Stage.NoCable, link = Link.None),
             // From here on: other builds
             inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf),

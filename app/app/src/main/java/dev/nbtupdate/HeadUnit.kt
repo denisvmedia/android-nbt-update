@@ -83,6 +83,14 @@ class HeadUnit(private val context: Context, private val onLine: (String) -> Uni
 
     suspend fun closeWifi(target: Target): Reply<Unit> = call("close_wifi", target, sink()) {}
 
+    /** The plug-in settings the app can change. */
+    suspend fun settings(target: Target): Reply<Settings> =
+        call("settings", target) { Settings(it.getInt("gain"), it.getBoolean("logging")) }
+
+    suspend fun setGain(target: Target, db: Int): Reply<Unit> = call("set_gain", target, db, sink()) {}
+
+    suspend fun setLogging(target: Target, on: Boolean): Reply<Unit> = call("set_logging", target, on, sink()) {}
+
     /** Reads the car's coding over the cable, read only. Needs no head unit login: it talks to the gateway. */
     suspend fun coding(): Reply<Coding> = withContext(thread) {
         val json = JSONObject(bridge.callAttr("coding_probe").toString())

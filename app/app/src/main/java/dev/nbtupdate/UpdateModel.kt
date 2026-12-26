@@ -353,6 +353,31 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Reads the plug-in settings from the head unit. */
+    fun readSettings() {
+        viewModelScope.launch {
+            val found = (headUnit.settings(state.value.target) as? Reply.Ok)?.value
+            if (found != null) state.update { it.copy(settings = found) }
+        }
+    }
+
+    /** Set the audio gain (a multiple of 3 in -24..24). Takes effect live. */
+    fun setGain(db: Int) = changeSetting({ it.copy(gain = db) }) { headUnit.setGain(state.value.target, db) }
+
+    /** Turn persistent logging on or off. Takes effect after a restart. */
+    fun setLogging(on: Boolean) = changeSetting({ it.copy(logging = on) }) { headUnit.setLogging(state.value.target, on) }
+
+    private fun changeSetting(apply: (Settings) -> Settings, write: suspend () -> Reply<Unit>) {
+        val now = state.value.settings ?: return
+        state.update { it.copy(settings = apply(now)) }      // show it at once
+        viewModelScope.launch {
+            if (write() is Reply.Failed) {
+                state.update { it.copy(settings = now, notice = Notice(tr("Не удалось изменить настройку.",
+                    "Could not change the setting."))) }
+            }
+        }
+    }
+
     /** Reads the car's coding over the cable. Read only; changes nothing in the car. */
     fun readCoding() {
         if (state.value.codingBusy) return

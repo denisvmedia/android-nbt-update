@@ -106,6 +106,9 @@ class Actions(
     val readCoding: () -> Unit = {},
     val goBack: (Char) -> Unit = {},
     val remove: () -> Unit = {},
+    val readSettings: () -> Unit = {},
+    val setGain: (Int) -> Unit = {},
+    val setLogging: (Boolean) -> Unit = {},
     val noticeShown: () -> Unit = {},
 )
 
