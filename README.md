@@ -52,6 +52,7 @@ right network.
 **Without the cable next time.** While the cable is connected, tap **Switch on access over Wi-Fi**. The app makes up a
 password for the head unit and remembers it. It works after the next restart and needs a Wi-Fi stick that the plug-in
 supports. Turn Bluetooth off on the phone while you use it, or the car starts Android Auto and closes the way in.
+See the [steps with pictures](docs/WIFI-UPDATE.md).
 
 If something goes wrong, the plug-in can also be switched off with a USB stick, see its
 [documentation](https://github.com/valinet/nbt-aacp#install). Do not run `shutdown` on the head unit over SSH: it may hang
