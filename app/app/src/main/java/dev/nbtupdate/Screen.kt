@@ -104,6 +104,8 @@ class Actions(
     val writeStick: () -> Unit = {},
     val setUncoded: (Boolean) -> Unit = {},
     val readCoding: () -> Unit = {},
+    val goBack: (Char) -> Unit = {},
+    val remove: () -> Unit = {},
     val noticeShown: () -> Unit = {},
 )
 
@@ -189,7 +191,7 @@ private fun Ui.wire(): Wire {
     val reached = (road == Road.Cable && !target.inCar) || (link as? Link.Address)?.fitsCar == true
     return when (stage) {
         Stage.Starting, Stage.NoCable, Stage.NoNetwork, Stage.Sharing, Stage.VpnInTheWay, is Stage.WrongAddress,
-        Stage.BluetoothOn, Stage.NoWifi -> Wire.Off
+        Stage.BluetoothOn, Stage.NoWifi, Stage.Removed -> Wire.Off
         Stage.Joining, Stage.Searching -> Wire.Reaching
         Stage.Silent -> if (reached) Wire.Reaching else Wire.Off
         is Stage.Installing -> Wire.Sending
@@ -485,6 +487,18 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
                     "The car works as before. The head unit answered:"))
             Card { Mono(stage.detail, lines = 12) }
         }
+
+        Stage.Removed -> {
+            Heading(tr("Плагин удалён", "The plug-in is removed"),
+                tr("Голова работает как обычный iDrive. Настройки и пара с телефоном стёрты.",
+                    "The head unit is plain iDrive again. The settings and the phone pairing are gone."))
+            Card {
+                Bullet(tr("Поставить снова можно этим же приложением, когда захочешь.",
+                    "You can install it again with this app whenever you want."))
+                Bullet(tr("Прежняя версия больше не хранится в слотах.",
+                    "The old versions are no longer kept in the slots."))
+            }
+        }
     }
     when (stage) {
         // No car yet: time to read what is new
@@ -569,13 +583,13 @@ private fun DonePage(ui: Ui, stage: Stage.Done, actions: Actions, versions: () -
         if (other != null) {
             Line()
             Version(tr("В запасе", "In the other slot"), other.value.version, other.key)
+            CardButton(tr("Вернуться на ${versionParts(other.value.version!!).first}",
+                "Go back to ${versionParts(other.value.version!!).first}"), !ui.codingBusy) { actions.goBack(other.key) }
         }
         Software(car, actions.copy)
     }
     Card {
         Bullet(tr("Android Auto открывается долгим нажатием BACK.", "Hold BACK to open Android Auto."))
-        Bullet(tr("Вернуться к запасной версии: Settings → System → About в iDrive.",
-            "To go back to the other version: Settings → System → About in iDrive."))
         Bullet(if (ui.road == Road.Wifi) tr("Включи Bluetooth обратно, без него Android Auto по Wi-Fi не запустится.",
             "Turn Bluetooth back on. Wireless Android Auto does not start without it.")
             else tr("Верни домашний адрес в настройках Ethernet, если менял его.",
@@ -652,6 +666,7 @@ private fun BottomActions(ui: Ui, actions: Actions, openWireless: () -> Unit) {
         is Stage.FellBack -> logs to (tr("Установить ещё раз", "Install again") to actions.install)
         is Stage.Failed -> if (ui.pack == null) null to null else (
             tr("Проверить ещё раз", "Check again") to actions.look) to logs
+        Stage.Removed -> (tr("Проверить ещё раз", "Check again") to actions.look) to null
         Stage.Starting, Stage.Searching, Stage.NeedPassword, is Stage.Installing -> null to null
     }
     if (main == null && more == null) return

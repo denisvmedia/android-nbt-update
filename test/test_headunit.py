@@ -57,6 +57,15 @@ class HeadUnit(unittest.TestCase):
         self.assertEqual({step[1] for step in sink.steps}, {PACK['files']})
         return sink
 
+    def boots(self):
+        return headunit('cat "$STATE/boots" 2>/dev/null || echo 0').strip()
+
+    def reboot_cycle(self):
+        """Reboot and wait until the stand-in has really cycled, past the second the old boot still answers."""
+        before = self.boots()
+        self.assertTrue(json.loads(bridge.reboot(*LOGIN, Sink()))['ok'])
+        self.wait(lambda: self.boots() != before, 'the restart', 90)
+
     def restart(self):
         """The states the app sees until the new version is settled."""
         self.assertTrue(json.loads(bridge.reboot(*LOGIN, Sink()))['ok'])
@@ -138,6 +147,25 @@ class HeadUnit(unittest.TestCase):
         self.install()
         now = self.restart()[-1]
         self.assertEqual((now['running'], now['slots']['b']['proven']), ('b', True))
+
+    def test_go_back(self):
+        """Switch to the other slot and restart, as iDrive's About does."""
+        self.assertEqual(state()['running'], 'a')
+        self.assertTrue(json.loads(bridge.select_slot(*LOGIN, 'b', Sink()))['ok'])
+        self.reboot_cycle()
+        now = state()
+        self.assertEqual(now['running'], 'b')
+        self.assertEqual(now['slots']['b']['version'], '2026.12.21.126-5901f8ab')
+        self.assertEqual(now['slots']['a']['version'], OLD)
+
+    def test_uninstall(self):
+        """Queue the removal, restart, and the plug-in is gone; the other slot's files go too."""
+        self.assertTrue(json.loads(bridge.uninstall(*LOGIN, Sink()))['ok'])
+        self.reboot_cycle()
+        now = state()
+        self.assertTrue(now['ok'] and now['running'] is None, now)
+        self.assertEqual((now['slots']['a']['version'], now['slots']['b']['version']), (None, None))
+        self.assertEqual(headunit('ls "$RT" 2>/dev/null | wc -l').strip(), '0')
 
     def test_logs(self):
         headunit('/headunit/wireless.sh running')

@@ -107,6 +107,7 @@ class GalleryActivity : ComponentActivity() {
             inCar.copy(stage = Stage.Done(after.copy(ticked = false), fresh = true)),
             inCar.copy(stage = Stage.FellBack(after.copy(running = 'a'))),
             inCar.copy(stage = Stage.Failed("Unsupported head unit: Cinemo configuration not found.", step = 1)),
+            inCar.copy(stage = Stage.Removed),
             inCar.copy(stage = Stage.Sharing, link = Link.Sharing),
             inCar.copy(stage = Stage.VpnInTheWay, link = Link.Blocked),
             inCar.copy(stage = Stage.Done(after, fresh = false), wireless = wireless("switches", StepStatus.Bad,

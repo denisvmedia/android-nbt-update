@@ -25,10 +25,10 @@ installer = wifi = about = access = stick = nbt = None
 
 # What these modules need from the installer. A release that lacks any of it needs a newer app.
 NAMES = ('InstallError', 'DEFAULT_HOST', 'NATIVE_DIR', 'READS', 'RT_DIR', 'SLOT_INFO', 'SLOT_MARK', 'SLOT_PROVEN',
-         'UPDATE_DIR', 'paramiko')
+         'UPDATE_DIR', 'SLOT_FILE', 'paramiko')
 CALLS = {'load_manifest': '()', 'staged_entries': '(manifest, slot)', 'bootstrap_entries': '(manifest)',
          'slot_state': '(unit)', 'listing': '(unit, folder)', 'install': '(unit, log)', 'save_logs': '(unit, log, target)',
-         'reboot': '(unit, log, host=)', 'Nbt': '(host, port, user, password=, log=)'}
+         'reboot': '(unit, log, host=)', 'uninstall': '(unit, log)', 'Nbt': '(host, port, user, password=, log=)'}
 # Only for the USB stick, an update works without them
 STICK_NAMES = ('USB_BIN',)
 STICK_CALLS = {'build_swip_update': '(manifest, slot, srm)'}
@@ -227,6 +227,22 @@ def update_file(target, password, key, srm=False):
     data, login = stick.build(password, key, srm)
     Path(target).write_bytes(data)
     return json.dumps({'name': installer.USB_BIN, 'sha256': hashlib.sha256(data).hexdigest(), 'access': login})
+
+
+def uninstall(host, port, user, password, sink):
+    """Queue the plug-in's removal; it is gone after the next restart. The installer's own uninstall."""
+    return session(lambda unit: installer.uninstall(unit, print) or {}, host, port, user, password, sink.line)
+
+
+def select_slot(host, port, user, password, slot, sink):
+    """Choose which slot the head unit starts next: 'a' or 'b'. The restart is a separate step, as for an install."""
+    def work(unit):
+        if slot not in ('a', 'b'):
+            raise ValueError('slot must be a or b')
+        unit.put(('%s\n' % slot).encode('ascii'), installer.SLOT_FILE, '644')
+        return {'slot': slot}
+
+    return session(work, host, port, user, password, sink.line)
 
 
 def logs(host, port, user, password, folder, facts, sink):

@@ -212,19 +212,41 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     /** A start with nothing to install: it makes the way in over Wi-Fi work. */
-    fun restart() = work {
+    fun restart() = work { rebootAndSettle() }
+
+    /** Start the other slot, to go back to the version there. The app picks a slot that has a version. */
+    fun goBack(slot: Char) = work {
+        when (val reply = headUnit.selectSlot(state.value.target, slot)) {
+            is Reply.Ok -> rebootAndSettle()
+            is Reply.Failed -> show(Stage.Failed(reply.detail, step = 2))
+        }
+    }
+
+    /** Remove the plug-in and restart; the head unit goes back to plain iDrive. */
+    fun remove() = work {
+        when (val reply = headUnit.uninstall(state.value.target)) {
+            is Reply.Ok -> rebootAndSettle(removing = true)
+            is Reply.Failed -> show(Stage.Failed(reply.detail, step = 2))
+        }
+    }
+
+    /** Reboot, then read the head unit until it has settled. removing: wait for the plug-in to be gone instead. */
+    private suspend fun rebootAndSettle(removing: Boolean = false) {
         val since = SystemClock.elapsedRealtime()
         show(Stage.Restarting(since))
         val reply = headUnit.reboot(state.value.target)
         if (reply is Reply.Failed && reply.trouble != Trouble.Dropped) {
-            return@work show(if (reply.trouble == Trouble.Unreachable) Stage.Silent else Stage.Failed(reply.detail, step = 2))
+            return show(if (reply.trouble == Trouble.Unreachable) Stage.Silent else Stage.Failed(reply.detail, step = 2))
         }
         // The old boot still answers for a moment
         withTimeoutOrNull(STILL_UP) { while (headUnit.state(state.value.target) is Reply.Ok) delay(ASK_AGAIN) }
         while (true) {
-            // The port for Wi-Fi opens half a minute after iDrive's start
             val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
-            if (car?.running != null && (car.entry.live || !car.entry.open)) return@work settle(car)
+            if (removing) {
+                if (car != null && car.running == null && car.slots.values.all { it.version == null }) return show(Stage.Removed)
+            } else if (car?.running != null && (car.entry.live || !car.entry.open)) {
+                return settle(car)
+            }
             show(Stage.Restarting(since, slow = SystemClock.elapsedRealtime() - since > SLOW))
             delay(ASK_AGAIN)
         }

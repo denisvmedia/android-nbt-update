@@ -5,6 +5,7 @@
 rm -rf "${RT:?}" "${UPDATE:?}" "${PLUGIN:?}" "${STATE:?}" "${NATIVE:?}" /fs/ram3/nbt-cluster.log /fs/ram3/nbt-aa-state
 mkdir -p "$NATIVE" "$STATE"
 echo ok > "$STATE/mode"
+echo 0 > "$STATE/boots"
 echo "${TIMES:-3 2 4}" > "$STATE/times"
 touch "$STATE/wifi"
 rm -f "$INFO" /var/opt/sys/srm.cfg /var/opt/sys/libnbt_aa_guard.so

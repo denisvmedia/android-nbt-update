@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -78,6 +79,29 @@ fun LogSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Журна
 fun ConnectionSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Подключение", "Connection"), close) {
     if (ui.road == Road.Cable) HeadUnitForm(ui.cable, actions, close)
     ui.access?.let { WifiLogin(it, ui, actions) }
+    if (ui.stage is Stage.Ready || ui.stage is Stage.Done) RemovePluginSection(actions, close)
+}
+
+/** Removes CarPlay / Android Auto from the head unit, as iDrive's own Uninstall does. Behind a confirmation. */
+@Composable
+private fun RemovePluginSection(actions: Actions, close: () -> Unit) {
+    var confirm by remember { mutableStateOf(false) }
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Text(tr("Удалить плагин", "Remove the plug-in"), style = MaterialTheme.typography.titleMedium)
+    Text(tr("Голова вернётся к обычному iDrive. Настройки и пара с телефоном сотрутся. Поставить обратно можно этим же приложением.",
+        "The head unit goes back to plain iDrive. The settings and the phone pairing are erased. You can install it again with this app."),
+        color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
+    if (!confirm) {
+        TextButton({ confirm = true }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+            Text(tr("Удалить CarPlay / Android Auto", "Remove CarPlay / Android Auto"))
+        }
+    } else {
+        Button({ actions.remove(); close() }, Modifier.fillMaxWidth().heightIn(min = 52.dp), shape = MaterialTheme.shapes.large,
+            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError)) {
+            Text(tr("Точно удалить? Перезагрузит голову", "Remove for sure? Restarts the head unit"))
+        }
+    }
 }
 
 /** For the head unit's own page in a browser, which has the same login. */

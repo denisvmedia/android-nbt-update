@@ -4,6 +4,7 @@
 # new version that does not last. $STATE/times: seconds down, until the loader is through, until the version is proven.
 . /headunit/paths.sh
 read -r down boot prove < "$STATE/times"
+done_boot() { echo $(( $(cat "$STATE/boots" 2>/dev/null || echo 0) + 1 )) > "$STATE/boots"; }
 
 valid() { [ -e "$RT/slot-$1/libNbtAndroidAutoMain.so" ] && [ ! -e "$RT/slot-$1/unproven" ]; }
 other() { [ "$1" = a ] && echo b || echo a; }
@@ -38,7 +39,12 @@ if [ "$loader" = "$guard" ] && ! grep -q "$guard" /var/opt/sys/srm.cfg 2>/dev/nu
   exit 0
 fi
 
-if grep -q NbtAndroidAutoUpdate "$loader" && grep -q '^install auto' "$UPDATE/request" 2>/dev/null; then
+if grep -q '^uninstall' "$UPDATE/request" 2>/dev/null; then
+  rm -rf "${PLUGIN:?}" "${RT:?}" "${UPDATE:?}" "$INFO" "$STATE/wifi"
+  echo "uninstalled"
+  done_boot
+  exit 0
+elif grep -q NbtAndroidAutoUpdate "$loader" && grep -q '^install auto' "$UPDATE/request" 2>/dev/null; then
   version=$(cat "$UPDATE/slot/version")
   selected=$(cat "$RT/slot" 2>/dev/null)
   mkdir -p "$RT"
@@ -66,7 +72,7 @@ fi
 (sleep "$prove"; touch "$STATE/wifi") &
 announce
 echo "runs $running, selected $selected"
-[ "$running" = none ] && exit 0
+[ "$running" = none ] && { done_boot; exit 0; }
 if [ ! -e "$RT/slot-$running/proven" ]; then
   touch "$RT/slot-$running/unproven"
   sleep "$prove"
@@ -80,3 +86,4 @@ if [ ! -e "$RT/slot-$running/proven" ]; then
     touch "$RT/slot-$running/proven"
   fi
 fi
+done_boot
