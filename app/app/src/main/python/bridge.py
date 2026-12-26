@@ -4,6 +4,7 @@ The installer is not part of the app's code. Each release brings its own next to
 together, so prepare() loads it from the release that is going to be installed.
 """
 import contextlib
+import hashlib
 import importlib
 import inspect
 import io
@@ -19,8 +20,8 @@ import english
 from english import tr
 
 # The installer and the modules on top of it. They keep the installer they were imported with, so they are loaded together.
-MODULES = ('nbt_aa_installer', 'wireless', 'about', 'access', 'nbt')
-installer = wifi = about = access = nbt = None
+MODULES = ('nbt_aa_installer', 'wireless', 'about', 'access', 'stick', 'nbt')
+installer = wifi = about = access = stick = nbt = None
 
 # What these modules need from the installer. A release that lacks any of it needs a newer app.
 NAMES = ('InstallError', 'DEFAULT_HOST', 'NATIVE_DIR', 'READS', 'RT_DIR', 'SLOT_INFO', 'SLOT_MARK', 'SLOT_PROVEN',
@@ -28,6 +29,9 @@ NAMES = ('InstallError', 'DEFAULT_HOST', 'NATIVE_DIR', 'READS', 'RT_DIR', 'SLOT_
 CALLS = {'load_manifest': '()', 'staged_entries': '(manifest, slot)', 'bootstrap_entries': '(manifest)',
          'slot_state': '(unit)', 'listing': '(unit, folder)', 'install': '(unit, log)', 'save_logs': '(unit, log, target)',
          'reboot': '(unit, log, host=)', 'Nbt': '(host, port, user, password=, log=)'}
+# Only for the USB stick, an update works without them
+STICK_NAMES = ('USB_BIN',)
+STICK_CALLS = {'build_swip_update': '(manifest, slot, srm)'}
 
 
 class Lines(io.TextIOBase):
@@ -98,10 +102,10 @@ def transfers():
     return len(installer.staged_entries(manifest, 'auto')) + len(installer.bootstrap_entries(manifest))
 
 
-def lacks(module):
+def lacks(module, names=NAMES, calls=CALLS):
     """What the installer does not have or does not take any more, as names."""
-    missing = [name for name in NAMES if not hasattr(module, name)]
-    for name, arguments in CALLS.items():
+    missing = [name for name in names if not hasattr(module, name)]
+    for name, arguments in calls.items():
         words = [word.strip() for word in arguments.strip('()').split(',') if word.strip()]
         try:
             inspect.signature(getattr(module, name)).bind(
@@ -130,9 +134,9 @@ def load(home):
 def prepare(archive, folder):
     """Unpack a release, check it, and work with it from now on. If it is no good, the one before stays in use.
     Its version and the number of files to write."""
-    global installer, wifi, about, access, nbt
+    global installer, wifi, about, access, stick, nbt
     home = Path(folder) / Path(archive).stem
-    before = {name: sys.modules.get(name) for name in MODULES}, (installer, wifi, about, access, nbt)
+    before = {name: sys.modules.get(name) for name in MODULES}, (installer, wifi, about, access, stick, nbt)
     try:
         shutil.rmtree(home, ignore_errors=True)
         with zipfile.ZipFile(archive) as release:
@@ -141,14 +145,14 @@ def prepare(archive, folder):
         if not found:
             raise ValueError(tr('В архиве нет установщика.'))
         loaded = load(found.parent)
-        installer, wifi, about, access, nbt = (loaded[name] for name in MODULES)
+        installer, wifi, about, access, stick, nbt = (loaded[name] for name in MODULES)
         answer = {'version': installer.load_manifest()['version'], 'files': transfers()}
     except Exception:
         for name, module in before[0].items():
             sys.modules.pop(name, None)
             if module:
                 sys.modules[name] = module
-        installer, wifi, about, access, nbt = before[1]
+        installer, wifi, about, access, stick, nbt = before[1]
         shutil.rmtree(home, ignore_errors=True)
         raise
     for other in home.parent.iterdir():
@@ -204,6 +208,25 @@ def open_wifi(host, port, user, password, sink):
 
 def close_wifi(host, port, user, password, sink):
     return session(access.close_wifi, host, port, user, password, sink.line)
+
+
+def network(host, port, user, password):
+    """The full name of the car's Wi-Fi: after an installation from a USB stick the phone only knows how it begins."""
+    def work(unit):
+        name, key = access.network(access.look(unit)['ap'])
+        return {'ssid': name, 'key': key}
+
+    return session(work, host, port, user, password, lambda line: None)
+
+
+def update_file(target, password, key, srm=False):
+    """The update file for a USB stick, written to target, and how to get in after it."""
+    missing = lacks(installer, STICK_NAMES, STICK_CALLS)
+    if missing:
+        raise ValueError(tr('Этой сборке нужно приложение новее. В установщике изменилось: %s') % ', '.join(missing))
+    data, login = stick.build(password, key, srm)
+    Path(target).write_bytes(data)
+    return json.dumps({'name': installer.USB_BIN, 'sha256': hashlib.sha256(data).hexdigest(), 'access': login})
 
 
 def logs(host, port, user, password, folder, facts, sink):

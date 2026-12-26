@@ -58,6 +58,9 @@ If something goes wrong, the plug-in can also be switched off with a USB stick, 
 [documentation](https://github.com/valinet/nbt-aacp#install). Do not run `shutdown` on the head unit over SSH: it may hang
 until the battery is disconnected.
 
+**No plug-in in the car yet?** `nbt-update-experimental.apk` can put it there from a USB stick, without a laptop, a cable, or
+SSH. Nobody has tried that in a car yet, so read [how it works](docs/USB-STICK.md) first.
+
 **Without the app.** `nbt-update-termux.zip` holds the same functions as a menu for Termux or any computer with Python:
 unpack it, install `paramiko>=3.4,<4`, and run `nbt.py`. In Termux `setup.sh` does the preparation. The menu is in Russian.
 
@@ -85,12 +88,13 @@ Every night a [workflow](.github/workflows/nightly.yml) takes the newest release
   every step and every screen are in the artifact `screenshots`.
 - The programs of the release still have to write the log lines that the app reads.
 
-If everything passes and this release was not published here yet, the workflow tags it and
-[releases](.github/workflows/release.yml) the app with it. If anything fails, nothing is published, and it stays like that
-every night until somebody has fixed the app or the test.
+When the plug-in or the app has changed since the last release here and everything passes, the workflow publishes the tag and
+the release together. The tag has the plug-in's version, and a number when only the app has changed:
+`v2026.12.25.161-f2580048-2`. If nothing has changed, there is no new tag and no new release. If anything fails, nothing is
+published, and it stays like that every night until somebody has fixed the app or the test.
 
-To publish a change of the app itself, push a tag with the plug-in's version and a number, like
-`v2026.12.25.161-f2580048-2`.
+A release has two apps. The stable one is `nbt-update.apk`. `nbt-update-experimental.apk` also has what nobody has tried in a
+car yet (`BuildConfig.EXPERIMENTAL`), and it installs next to the stable one.
 
 The release needs two secrets: `KEYSTORE_BASE64`, the key as a Base64 text, and `KEYSTORE_PASSWORD`.
 `certificate.sha256` is the fingerprint of the published key, and the release stops when the key is another one.

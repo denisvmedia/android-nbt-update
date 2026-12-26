@@ -1,5 +1,5 @@
 #!/bin/bash
-# Builds dist/nbt-update.apk and dist/nbt-update-termux.zip, with a release of the plug-in inside.
+# Builds nbt-update.apk, nbt-update-experimental.apk and nbt-update-termux.zip in dist/, with a release of the plug-in inside.
 #
 #   ./build.sh                      the newest release on GitHub, pre-releases included
 #   ./build.sh ARCHIVE              downloads/NBT-AndroidAuto-Installer-<version>-python.zip or any other

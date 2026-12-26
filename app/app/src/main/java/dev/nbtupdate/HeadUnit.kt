@@ -75,6 +75,18 @@ class HeadUnit(private val context: Context, private val onLine: (String) -> Uni
 
     suspend fun closeWifi(target: Target): Reply<Unit> = call("close_wifi", target, sink()) {}
 
+    /** The full name of the car's network and its password. */
+    suspend fun network(target: Target): Reply<Pair<String, String>?> = call("network", target) { json ->
+        json.text("ssid")?.let { ssid -> json.text("key")?.let { ssid to it } }
+    }
+
+    /** With the login of an earlier stick, if there is one: that stick may be in the car already. */
+    suspend fun updateFile(file: File, before: WifiAccess?, srm: Boolean): UpdateFile = withContext(thread) {
+        val answer = bridge.callAttr("update_file", file.path, before?.password ?: "", before?.key ?: "", srm)
+        val json = JSONObject(answer.toString())
+        UpdateFile(file, json.getString("name"), json.getString("sha256"), WifiAccess.from(json.getJSONObject("access")))
+    }
+
     suspend fun wireless(target: Target, facts: String): Reply<Wireless> = call("wireless", target, facts) { json ->
         val steps = json.getJSONArray("steps")
         Wireless(

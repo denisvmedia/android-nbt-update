@@ -39,6 +39,11 @@ def headunit(command):
                           check=True, capture_output=True, text=True).stdout
 
 
+def give(command, data):
+    """Hands bytes to a command inside the stand-in. Whether it was content with them."""
+    return subprocess.run(['docker', 'exec', '-i', CONTAINER, 'bash', '-c', command], input=data, capture_output=True).returncode == 0
+
+
 class Sink:
     """Collects what the app would show."""
 

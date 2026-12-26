@@ -19,6 +19,7 @@ def content(*names):
 class Installer(unittest.TestCase):
     def test_has_what_the_app_calls(self):
         self.assertEqual(bridge.lacks(bridge.installer), [])
+        self.assertEqual(bridge.lacks(bridge.installer, bridge.STICK_NAMES, bridge.STICK_CALLS), [])
 
     def test_the_list_of_calls_is_complete(self):
         """bridge.NAMES and CALLS against the code itself, so that lacks() cannot miss a change."""
@@ -28,7 +29,8 @@ class Installer(unittest.TestCase):
             alias = 'installer' if path.name == 'bridge.py' else 'nbt'
             used |= {node.attr for node in ast.walk(tree) if isinstance(node, ast.Attribute)
                      and isinstance(node.value, ast.Name) and node.value.id == alias}
-        self.assertEqual(used - {'refused'}, set(bridge.NAMES) | set(bridge.CALLS))
+        listed = [*bridge.NAMES, *bridge.CALLS, *bridge.STICK_NAMES, *bridge.STICK_CALLS]
+        self.assertEqual(used - {'refused'}, set(listed))
 
     def test_guard_still_refuses(self):
         for command in ('rm -rf /', 'rm -rf /var/opt/hmi', 'mount -uw /fs/sda0', 'shutdown'):

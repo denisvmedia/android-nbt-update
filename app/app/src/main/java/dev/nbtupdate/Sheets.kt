@@ -89,7 +89,7 @@ private fun WifiLogin(access: WifiAccess, ui: Ui, actions: Actions) {
         "The head unit's page opens in a browser with these too. They give full access to the head unit, so do not share them."),
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     Column {
-        CopyRow(tr("Сеть", "Network"), access.ssid, actions.copy)
+        CopyRow(tr("Сеть", "Network"), access.name, actions.copy)
         CopyRow(tr("Пароль сети", "Network password"), access.key, actions.copy)
         CopyRow(tr("Адрес", "Address"), "http://${access.host}:${access.port}/", actions.copy)
         CopyRow(tr("Имя", "User"), access.user, actions.copy)

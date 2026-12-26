@@ -4,7 +4,7 @@ RUN curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/grad
     && unzip -q /tmp/gradle.zip -d /opt && rm /tmp/gradle.zip
 ARG VERSION=0
 ARG VERSION_CODE=1
-ARG TASKS="testReleaseUnitTest assembleRelease"
+ARG TASKS="testStableReleaseUnitTest assembleRelease"
 ARG ABIS=arm64-v8a
 ARG RELEASES=
 WORKDIR /src
@@ -15,8 +15,9 @@ RUN --mount=type=cache,target=/root/.gradle,sharing=locked --mount=type=secret,i
     /opt/gradle-8.14.3/bin/gradle --no-daemon --console=plain -PnbtVersion="$VERSION" -PnbtVersionCode="$VERSION_CODE" \
         -PnbtAbis="$ABIS" ${RELEASES:+-PnbtReleases="$RELEASES"} $TASKS \
     && mkdir /out && cd app/build/outputs/apk \
-    && if [ -d release ]; then cp release/app-release.apk /out/nbt-update.apk; fi \
-    && if [ -d debug ]; then cp debug/app-debug.apk /out/nbt-update-debug.apk; fi
+    && for apk in */*/*.apk; do \
+        name=$(basename "$apk" .apk | sed -e 's/^app/nbt-update/' -e 's/-stable//' -e 's/-release//'); \
+        cp "$apk" "/out/$name.apk"; done
 
 FROM scratch
 COPY --from=build /out/ /

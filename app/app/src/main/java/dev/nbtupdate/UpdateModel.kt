@@ -40,6 +40,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
     private val attempt = MutableStateFlow(0)
     private var search: Job? = null
     private var examination: Job? = null
+    private var drives: Job? = null
 
     /** An install or a reboot. While it runs, a change of the link must not restart the search. */
     private var work: Job? = null
@@ -58,9 +59,9 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
             }
             take(pack)
             launch { releases.online().collect { askGitHub() } }
-            val network = state.map { ui -> ui.access?.takeIf { ui.road == Road.Wifi }?.let { it.ssid to it.key } }
+            val network = state.map { ui -> ui.access?.takeIf { ui.road == Road.Wifi }?.let { Triple(it.ssid, it.key, it.named) } }
             combine(network.distinctUntilChanged(), attempt) { wifi, _ -> wifi }.flatMapLatest { wifi ->
-                if (wifi == null) ethernetLink(app) else carWifiLink(app, wifi.first, wifi.second)
+                if (wifi == null) ethernetLink(app) else carWifiLink(app, wifi.first, wifi.second, wifi.third)
             }.collect { link ->
                 state.update { it.copy(link = link) }
                 if (!working) look()
@@ -167,6 +168,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
 
     private suspend fun settle(car: Car) {
         writeDown()
+        learnName()
         val chosen = car.slots[car.selected]
         val pack = state.value.pack?.version
         when {
@@ -275,6 +277,64 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         state.update { it.copy(road = road, link = if (road == Road.Wifi) Link.Joining else Link.None) }
         look()
     }
+
+    /** For the next time: asked for by its full name, Android joins the network without a list to choose from. Not used right
+     *  away, a new request would drop the connection. */
+    private suspend fun learnName() {
+        val access = state.value.access?.takeIf { state.value.road == Road.Wifi && !it.named } ?: return
+        val (ssid, key) = (headUnit.network(state.value.target) as? Reply.Ok)?.value ?: return
+        store.save(access.copy(ssid = ssid, key = key, named = true))
+    }
+
+    /** Looks for a USB stick while the page about it is open. */
+    fun watchDrives(open: Boolean) {
+        drives?.cancel()
+        if (!open) return
+        drives = viewModelScope.launch {
+            while (true) {
+                val drive = withContext(Dispatchers.IO) { findDrive(app) }
+                // Another stick has nothing on it yet
+                stick {
+                    if (it.drive == drive) it
+                    else if (drive == null) it.copy(drive = null, file = null)
+                    else it.copy(drive = drive, written = false, file = null)
+                }
+                delay(DRIVES_AGAIN)
+            }
+        }
+    }
+
+    /** target: what the user chose on Android's page, null when they went back. */
+    fun writeStick(target: Uri?) {
+        if (target == null || state.value.stick.writing) return
+        viewModelScope.launch {
+            stick { it.copy(writing = true, written = false, trouble = null) }
+            val file = File(app.cacheDir, "stick.bin")
+            val trouble = try {
+                // The file always has the plug-in's own user and port
+                val before = state.value.access?.takeIf { it.user == "admin" && it.port == 8000 }
+                val update = headUnit.updateFile(file, before, state.value.stick.uncoded)
+                put(app, update, target)
+                val access = before ?: update.access
+                store.save(access)
+                state.update { it.copy(access = access) }
+                null
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                tr("Не получилось: ${e.message}", "That did not work: ${e.message}")
+            } finally {
+                file.delete()
+            }
+            // After a failure the user picks the place again
+            stick { it.copy(writing = false, written = trouble == null, trouble = trouble, file = target.takeIf { trouble == null }) }
+        }
+    }
+
+    /** What is on the stick already was made for the other kind of car. */
+    fun setUncoded(uncoded: Boolean) = stick { it.copy(uncoded = uncoded, written = false) }
+
+    private fun stick(change: (StickState) -> StickState) = state.update { it.copy(stick = change(it.stick)) }
 
     fun joinAgain() = attempt.update { it + 1 }
 
@@ -436,6 +496,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         const val ASK_AGAIN = 4_000L
         const val ASK_GITHUB_AGAIN = 3_600_000L
         const val STILL_UP = 60_000L
+        const val DRIVES_AGAIN = 1_500L
         const val MOST_JOINS = 5
         const val SLOW = 6 * 60_000L
     }

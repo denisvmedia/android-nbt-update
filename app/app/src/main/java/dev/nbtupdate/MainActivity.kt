@@ -28,6 +28,10 @@ class MainActivity : ComponentActivity() {
         if (granted) refreshCarServices(this)
     }
 
+    private val saveOnStick = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        model.writeStick(it.data?.data)
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         loadLanguage(this)
@@ -45,6 +49,7 @@ class MainActivity : ComponentActivity() {
             sharingSettings = { open(Intent("android.settings.TETHER_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS)) },
             vpnSettings = { open(Intent(Settings.ACTION_VPN_SETTINGS)) },
             askGitHub = model::askGitHub, choose = model::choose, browse = { open(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
+            watchDrives = model::watchDrives, writeStick = ::writeStick, setUncoded = model::setUncoded,
             copy = ::copy, share = ::share, noticeShown = model::noticeShown,
         )
         setContent {
@@ -58,6 +63,16 @@ class MainActivity : ComponentActivity() {
         super.onStart()
         // The app may have been in the background for days
         model.askGitHub()
+    }
+
+    private fun writeStick() {
+        val stick = model.ui.value.stick
+        if (stick.file != null) return model.writeStick(stick.file)
+        try {
+            saveOnStick.launch(saveOn(stick.drive, UPDATE_FILE))
+        } catch (_: ActivityNotFoundException) {
+            // A phone without Android's file picker has no other way to a USB stick either
+        }
     }
 
     private fun askForBluetooth() {
