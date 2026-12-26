@@ -7,6 +7,7 @@ The emulator gets a virtual removable drive in place of a stick, so it has to le
 taken from there and given to the stand-in for the head unit.
 """
 import io
+import json
 import os
 import sys
 import tarfile
@@ -18,7 +19,6 @@ os.environ['ARCHIVE'] = str(ARCHIVE)
 
 from phone import PACKAGE, Phone  # noqa: E402
 from support import HOST, PACK, WIFI_PORT, bridge, give, headunit  # noqa: E402
-import json  # noqa: E402
 
 NAME = 'UPD12345.BIN'
 
@@ -42,7 +42,7 @@ def drive(phone):
         phone.shell('sm partition %s public' % disks()[0])
     phone.until(volumes, 'the volume', 60)
     if volumes()[0][1] != 'mounted':
-        phone.shell('sm mount ' + volumes()[0][0])
+        phone.shell('sm format %s; sm mount %s' % (volumes()[0][0], volumes()[0][0]))
     phone.until(lambda: volumes()[0][1] == 'mounted', 'the volume to mount', 60)
     return volumes()[0][2]
 
