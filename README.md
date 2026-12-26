@@ -14,6 +14,7 @@ same from a phone: over an ENET cable, or over the car's Wi-Fi once that is swit
   the head unit has accepted the new version. The old version stays in the other slot.
 - Finds new releases of the plug-in on GitHub, shows what is new, and downloads the one you choose. A release is also
   inside the app, so in the garage you need no internet.
+- Changes a couple of plug-in settings over SSH: the audio gain (the music-stutter fix) and persistent logging.
 - Saves the head unit's logs to Downloads.
 - Checks step by step why wireless Android Auto does not start, and says what to do about it.
 - Keeps what bug reports ask about the car, to read and copy without a connection.
