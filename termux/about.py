@@ -17,6 +17,11 @@ def software(content):
     return match.group(0) if match else None
 
 
+def is_evo(content):
+    """True for an NBT EVO (it identifies as NBTevo_...). This app and the plug-in are for the original NBT only."""
+    return bool(re.search(r'NBTevo', content, re.I))
+
+
 def cluster(log):
     """('6WA', 'colour') as nbt_cluster found it at this start, each None while it has not. It may change its mind about
     the layout later in the log."""

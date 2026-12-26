@@ -106,7 +106,38 @@ fun StickSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Уста
             tr("Выключи Bluetooth на телефоне и нажми «Подключиться по Wi-Fi». Android спросит про сеть BMW: выбери её.",
                 "Turn Bluetooth off on the phone and tap \"Connect over Wi-Fi\". Android asks about a network called BMW: choose it."))
     }
+    CodingCard(ui, actions)
     TextButton({ actions.browse(ISSUES) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(tr("Рассказать, что получилось", "Tell us how it went"))
+    }
+}
+
+/** Reads the car's coding over the cable (read only) and says whether coding from the phone is possible on this car. */
+@Composable
+private fun CodingCard(ui: Ui, actions: Actions) {
+    val coding = ui.coding
+    Card {
+        Text(tr("Можно ли кодировать эту машину с телефона?", "Can this car be coded from the phone?"),
+            style = MaterialTheme.typography.titleMedium)
+        Quiet(tr("Плагину нужен включённый REMOTE_HMI. Приложение может прочитать кодировку по кабелю и сказать, реально ли " +
+            "включить его с телефона. Только чтение, в машине ничего не меняется.",
+            "The plug-in needs REMOTE_HMI on. The app can read the coding over the cable and say whether switching it on from " +
+                "the phone is possible. Read only, nothing in the car changes."))
+        if (coding != null) {
+            val tint = when (coding.verdict) {
+                "feasible" -> Panel.green
+                "signed", "locked" -> Panel.red
+                else -> Panel.amber
+            }
+            Text(coding.headline, color = tint, style = MaterialTheme.typography.titleSmall)
+            Quiet(coding.detail)
+            coding.remoteHmi?.let { CopyRow(tr("Блок 3000", "Block 3000"), it, actions.copy) }
+            TextButton({ actions.copy(coding.report) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
+                Text(tr("Скопировать отчёт", "Copy the report"))
+            }
+        }
+        CardButton(if (ui.codingBusy) tr("Читаем…", "Reading…")
+        else if (coding == null) tr("Прочитать кодировку", "Read the coding")
+        else tr("Прочитать ещё раз", "Read again"), !ui.codingBusy, actions.readCoding)
     }
 }

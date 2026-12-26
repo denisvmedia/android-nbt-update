@@ -58,10 +58,15 @@ jobs:
           TAG: ${{ needs.plan.outputs.tag }}
         run: |
           plugin=$(python3 tools/release.py info "$VERSION")
+          preview=
+          if [ "$(jq -r .preview <<< "$plugin")" = true ]; then
+            preview="Its authors call that version a pre-release: it has the newest fixes, but few cars have driven it. If you
+          want it calm, open **Versions** in the app and take one without that mark."
+          fi
           (cd dist && sha256sum nbt-update.apk nbt-update-experimental.apk nbt-update-termux.zip > SHA256SUMS.txt)
           cat > notes.md <<X
           **\`nbt-update.apk\`** is the app, with plug-in [$VERSION]($(jq -r .page <<< "$plugin")) inside. It installs over the
-          version you have. What is new in the plug-in is on [its page]($(jq -r .page <<< "$plugin")).
+          version you have. What is new in the plug-in is on [its page]($(jq -r .page <<< "$plugin")). $preview
 
           ### Experimental
 
@@ -77,9 +82,7 @@ jobs:
 
           For noncommercial use only, see [NOTICE.md](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/NOTICE.md).
           X
-          options=()
-          if [ "$(jq -r .preview <<< "$plugin")" = true ]; then options=(--prerelease); fi
           title="NBT Update, plug-in ${VERSION%-*}"
           if [ "$TAG" != "v$VERSION" ]; then title="$title, build ${TAG##*-}"; fi
-          gh release create "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file notes.md "${options[@]}" \
+          gh release create "$TAG" --target "$GITHUB_SHA" --title "$title" --notes-file notes.md --latest \
             dist/nbt-update.apk dist/nbt-update-experimental.apk dist/nbt-update-termux.zip dist/SHA256SUMS.txt

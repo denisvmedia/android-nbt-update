@@ -38,6 +38,11 @@ class About(unittest.TestCase):
                            ('', None), ('NBTevo_W19354A', None), ('HU_NBT', None), ('NBT_K1507', None)):
             self.assertEqual(about.software(text), want, text)
 
+    def test_is_evo(self):
+        for text, want in (('NBTevo_W19354A', True), ('Version: NBTEVO_X (rel)', True), ('NBT_K15072A', False),
+                           ('', False), ('HU_NBT', False)):
+            self.assertEqual(about.is_evo(text), want, text)
+
     def test_cluster(self):
         found = '[cluster] detected 6WA (FktIDs=1 C01=0 C04(17)=0, its op 0, after 9 ms)\n'
         for line, layout in (
