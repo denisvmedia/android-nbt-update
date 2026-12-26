@@ -160,13 +160,11 @@ class GalleryActivity : ComponentActivity() {
             inCar.copy(stage = Stage.NoCable, link = Link.None, coding = Coding("feasible",
                 tr("Эта голова не подписывает и не блокирует кодировку.", "This head unit does not sign or lock its coding."),
                 tr("Включить REMOTE_HMI с телефона выглядит возможным.", "Switching REMOTE_HMI from the phone looks possible."),
-                "01 02 00 04 00 06", "coding probe: feasible
-")),
+                "01 02 00 04 00 06", "coding probe: feasible\n")),
             inCar.copy(stage = Stage.NoCable, link = Link.None, coding = Coding("signed",
                 tr("Эта голова подписывает кодировку.", "This head unit signs its coding."),
                 tr("Нужен ключ из данных BMW. Поставь через SRM.", "Needs a key from BMW's data. Use the SRM option."),
-                null, "coding probe: signed
-")),
+                null, "coding probe: signed\n")),
         )
         val sheets = mapOf(33 to Sheet.Car, 34 to Sheet.Connection, 35 to Sheet.Car, 40 to Sheet.Versions, 41 to Sheet.Versions,
             42 to Sheet.Versions, 44 to Sheet.Stick, 45 to Sheet.Stick, 46 to Sheet.Stick, 47 to Sheet.Stick,
