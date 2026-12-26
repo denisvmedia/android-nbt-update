@@ -133,6 +133,9 @@ data class Wireless(val steps: List<Step>, val stop: String?, val ssid: String?,
 /** What reading the car's coding found, see coding.py. verdict: feasible, signed, locked or unknown. */
 data class Coding(val verdict: String, val headline: String, val detail: String, val remoteHmi: String?, val report: String)
 
+/** Plug-in settings the app can change, see bridge.py. gain: dB, a multiple of 3 in -24..24 (0 is the default). */
+data class Settings(val gain: Int, val logging: Boolean)
+
 data class Ui(
     val stage: Stage = Stage.Starting,
     val link: Link = Link.None,
@@ -159,6 +162,8 @@ data class Ui(
     /** The read of the car's coding, and whether one is running. */
     val coding: Coding? = null,
     val codingBusy: Boolean = false,
+    /** The plug-in settings read from the head unit. */
+    val settings: Settings? = null,
 ) {
     val target get() = access?.target?.takeIf { road == Road.Wifi } ?: cable
 

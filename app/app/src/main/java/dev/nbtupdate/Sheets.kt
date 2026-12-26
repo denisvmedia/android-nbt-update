@@ -14,8 +14,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Switch
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -30,7 +32,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -79,7 +83,45 @@ fun LogSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Журна
 fun ConnectionSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Подключение", "Connection"), close) {
     if (ui.road == Road.Cable) HeadUnitForm(ui.cable, actions, close)
     ui.access?.let { WifiLogin(it, ui, actions) }
-    if (ui.stage is Stage.Ready || ui.stage is Stage.Done) RemovePluginSection(actions, close)
+    if (ui.stage is Stage.Ready || ui.stage is Stage.Done) {
+        PluginSettings(ui, actions)
+        RemovePluginSection(actions, close)
+    }
+}
+
+/** Audio gain and persistent logging, read from the head unit and changed over SSH. */
+@Composable
+private fun PluginSettings(ui: Ui, actions: Actions) {
+    LaunchedEffect(Unit) { actions.readSettings() }
+    val settings = ui.settings
+    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+    Text(tr("Настройки плагина", "Plug-in settings"), style = MaterialTheme.typography.titleMedium)
+    if (settings == null) {
+        Text(tr("Читаем…", "Reading…"), color = MaterialTheme.colorScheme.onSurfaceVariant,
+            style = MaterialTheme.typography.bodyMedium)
+        return
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Усиление звука", "Audio gain"), style = MaterialTheme.typography.bodyLarge)
+            Text(tr("0 dB — обычное. Тише или громче телефона относительно других источников.",
+                "0 dB is normal. The phone louder or quieter than other sources."),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        TextButton({ actions.setGain(settings.gain - 3) }, enabled = settings.gain > -24) { Text("−3") }
+        Text("%+d dB".format(settings.gain), Modifier.widthIn(min = 64.dp), textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.titleMedium)
+        TextButton({ actions.setGain(settings.gain + 3) }, enabled = settings.gain < 24) { Text("+3") }
+    }
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Column(Modifier.weight(1f)) {
+            Text(tr("Постоянные логи", "Keep logs after a restart"), style = MaterialTheme.typography.bodyLarge)
+            Text(tr("Для отчётов об ошибках. Применится после перезагрузки головы.",
+                "For bug reports. Takes effect after the head unit restarts."),
+                color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+        Switch(settings.logging, { actions.setLogging(it) })
+    }
 }
 
 /** Removes CarPlay / Android Auto from the head unit, as iDrive's own Uninstall does. Behind a confirmation. */

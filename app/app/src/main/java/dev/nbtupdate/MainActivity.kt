@@ -51,6 +51,7 @@ class MainActivity : ComponentActivity() {
             askGitHub = model::askGitHub, choose = model::choose, browse = { open(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
             watchDrives = model::watchDrives, writeStick = ::writeStick, setUncoded = model::setUncoded,
             readCoding = model::readCoding, goBack = model::goBack, remove = model::remove,
+            readSettings = model::readSettings, setGain = model::setGain, setLogging = model::setLogging,
             copy = ::copy, share = ::share, noticeShown = model::noticeShown,
         )
         setContent {

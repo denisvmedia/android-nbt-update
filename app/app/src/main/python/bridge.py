@@ -245,6 +245,53 @@ def select_slot(host, port, user, password, slot, sink):
     return session(work, host, port, user, password, sink.line)
 
 
+GAIN_FILE = 'audio-gain'          # NbtAndroidAutoRT/audio-gain: dB, multiples of 3 in -24..24; absent = 0 dB
+SESSION_LOGS = 'session-logs'     # an empty flag file; present = persistent logging on (needs a restart)
+
+
+def settings(host, port, user, password):
+    """The plug-in settings the app can change: audio gain (dB) and persistent logging. Read only."""
+    def work(unit):
+        found = wifi.read(unit, {'gain': "cat '%s/%s'" % (installer.RT_DIR, GAIN_FILE),
+                                 'logging': "ls '%s/%s'" % (installer.RT_DIR, SESSION_LOGS)})
+        try:
+            gain = max(-24, min(24, int(found['gain'].strip() or '0')))
+        except ValueError:
+            gain = 0
+        return {'gain': gain, 'logging': bool(found['logging'].strip())}
+
+    return session(work, host, port, user, password, lambda line: None)
+
+
+def set_gain(host, port, user, password, db, sink):
+    """Set the audio gain. 0 removes the file (the default); otherwise a multiple of 3 in -24..24. Live, no restart."""
+    def work(unit):
+        step = int(db)
+        if step % 3 or step < -24 or step > 24:
+            raise ValueError('gain must be a multiple of 3 between -24 and 24')
+        path = "%s/%s" % (installer.RT_DIR, GAIN_FILE)
+        if step == 0:
+            unit.run("rm -f '%s'" % path)
+        else:
+            unit.put(('%d\n' % step).encode('ascii'), path, '644')
+        return {'gain': step}
+
+    return session(work, host, port, user, password, sink.line)
+
+
+def set_logging(host, port, user, password, on, sink):
+    """Turn persistent logging on (an empty flag file) or off. Takes effect after the head unit restarts."""
+    def work(unit):
+        path = "%s/%s" % (installer.RT_DIR, SESSION_LOGS)
+        if on:
+            unit.put(b'', path, '644')
+        else:
+            unit.run("rm -f '%s'" % path)
+        return {'logging': bool(on)}
+
+    return session(work, host, port, user, password, sink.line)
+
+
 def logs(host, port, user, password, folder, facts, sink):
     target = Path(folder) / time.strftime('nbt-logs-%Y%m%d-%H%M%S.zip')
 

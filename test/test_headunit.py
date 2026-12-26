@@ -167,6 +167,21 @@ class HeadUnit(unittest.TestCase):
         self.assertEqual((now['slots']['a']['version'], now['slots']['b']['version']), (None, None))
         self.assertEqual(headunit('ls "$RT" 2>/dev/null | wc -l').strip(), '0')
 
+    def test_settings(self):
+        """Audio gain and persistent logging as files under NbtAndroidAutoRT."""
+        self.assertEqual(json.loads(bridge.settings(*LOGIN)), {'ok': True, 'gain': 0, 'logging': False})
+        self.assertTrue(json.loads(bridge.set_gain(*LOGIN, 6, Sink()))['ok'])
+        self.assertTrue(json.loads(bridge.set_logging(*LOGIN, True, Sink()))['ok'])
+        now = json.loads(bridge.settings(*LOGIN))
+        self.assertEqual((now['gain'], now['logging']), (6, True))
+        self.assertEqual(headunit('cat "$RT/audio-gain"').strip(), '6')
+        self.assertEqual(headunit('cat "$RT/session-logs" | wc -c').strip(), '0')
+        # 0 dB and logging off remove the files
+        self.assertTrue(json.loads(bridge.set_gain(*LOGIN, 0, Sink()))['ok'])
+        self.assertTrue(json.loads(bridge.set_logging(*LOGIN, False, Sink()))['ok'])
+        self.assertEqual(json.loads(bridge.settings(*LOGIN)), {'ok': True, 'gain': 0, 'logging': False})
+        self.assertEqual(headunit('ls "$RT/audio-gain" "$RT/session-logs" 2>/dev/null | wc -l').strip(), '0')
+
     def test_logs(self):
         headunit('/headunit/wireless.sh running')
         with tempfile.TemporaryDirectory() as folder:
