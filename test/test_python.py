@@ -1,7 +1,10 @@
 """The shared Python part without a head unit: what it reads out of answers, what it sends, and the English texts."""
 import ast
+import hashlib
 import io
+import json
 import re
+import tarfile
 import tempfile
 import types
 import unittest
@@ -174,6 +177,59 @@ class Access(unittest.TestCase):
         access.close_wifi(unit)
         self.assertIsNone(installer.refused(unit.sent[-1]))
         self.assertIn('ssh-server', unit.sent[-1])
+
+
+class Stick(unittest.TestCase):
+    """The update file for a USB stick: the installer's own, with our four settings."""
+
+    def build(self, *login):
+        with tempfile.TemporaryDirectory() as folder:
+            answer = json.loads(bridge.update_file(str(Path(folder) / 'stick.bin'), *(login or ('', ''))))
+            data = (Path(folder) / 'stick.bin').read_bytes()
+        self.assertEqual(hashlib.sha256(data).hexdigest(), answer['sha256'])
+        self.assertRegex(answer['name'], r'^UPD\d{5}\.BIN$')
+        archive = tarfile.open(fileobj=io.BytesIO(data))
+        return answer['access'], archive, {
+            item.name.partition('/423/114/')[2]: archive.extractfile(item).read() for item in archive if '/423/114/' in item.name}
+
+    def test_content(self):
+        login, archive, files = self.build()
+        plain = tarfile.open(fileobj=io.BytesIO(installer.build_swip_update(installer.load_manifest(), 'auto')))
+        settings = 'opt/hmi/data/rw/NbtAndroidAutoUpdate/rt/'
+        ours = {settings + name for name in ('web-server', 'ssh-server', 'wifi.psk', 'remote.conf')}
+        names, before = [item.name for item in archive], [item.name for item in plain]
+        self.assertEqual({name.partition('/423/114/')[2] for name in set(names) - set(before)}, ours)
+        # iDrive follows the link into /var, and the request comes last: a file cut short is never installed
+        self.assertEqual((names[0], archive.getmembers()[0].linkname, names[-1]), (before[0], '/var', before[-1]))
+        self.assertEqual(files['opt/hmi/data/rw/NbtAndroidAutoUpdate/request'], b'install auto\n')
+        self.assertEqual(files[settings + 'wifi.psk'].decode(), login['key'] + '\n')
+        self.assertEqual(access.settings(files[settings + 'remote.conf'].decode())['password'], login['password'])
+        modes = {item.name.rpartition('/')[2]: item.mode for item in archive}
+        self.assertEqual((modes['wifi.psk'], modes['remote.conf']), (0o600, 0o600))
+
+    def test_without_coding(self):
+        """SRM's two files on top, and nothing else is different."""
+        login, _, files = self.build()
+        srm = self.build(login['password'], login['key'], True)[2]
+        added = {name for name in srm if name not in files}
+        self.assertEqual({name.rpartition('/')[2] for name in added}, {'srm.cfg', 'libnbt_aa_guard.so'})
+        self.assertIn('opt/sys/srm.cfg', added)
+
+    def test_login(self):
+        one, other = self.build()[0], self.build()[0]
+        for name in ('password', 'key'):
+            self.assertRegex(one[name], '^[a-z2-9]{16}$')
+            self.assertNotEqual(one[name], other[name])
+        self.assertNotEqual(one['password'], one['key'])
+        self.assertEqual({name: one[name] for name in ('ssid', 'named', 'host', 'port', 'user')},
+                         {'ssid': 'BMW ', 'named': False, 'host': '192.168.105.1', 'port': 8000, 'user': 'admin'})
+        # A second stick for the same car
+        again = self.build(one['password'], one['key'])[0]
+        self.assertEqual((again['password'], again['key']), (one['password'], one['key']))
+
+    def test_the_package_is_not_changed(self):
+        self.build()
+        self.assertNotIn('remote.conf', str([entry['target'] for entry in installer.load_manifest()['files']]))
 
 
 class English(unittest.TestCase):

@@ -9,8 +9,9 @@ import threading
 import time
 import unittest
 import zipfile
+from pathlib import Path
 
-from support import HOST, PACK, PAYLOAD, PORT, WIFI_PORT, Sink, bridge, headunit
+from support import HOST, PACK, PAYLOAD, PORT, WIFI_PORT, Sink, bridge, give, headunit
 
 OLD = '2026.12.24.150-31509936'
 LOGIN = (HOST, PORT, 'root', '')
@@ -174,6 +175,71 @@ class HeadUnit(unittest.TestCase):
         self.assertEqual(json.loads(bridge.state(HOST, WIFI_PORT, 'admin', 'admin'))['kind'], 'password')
         self.assertTrue(json.loads(bridge.close_wifi(*LOGIN, Sink()))['ok'])
         self.wait(lambda: not state(login)['ok'], 'port %d to close' % WIFI_PORT)
+
+    def stick(self, srm=False):
+        """The update file for a USB stick and the login that comes with it."""
+        with tempfile.TemporaryDirectory() as folder:
+            target = Path(folder) / 'stick.bin'
+            access = json.loads(bridge.update_file(str(target), '', '', srm))['access']
+            return target.read_bytes(), (HOST, WIFI_PORT, access['user'], access['password']), access
+
+    def test_stick(self):
+        """A car that never had the plug-in: from the USB stick to a phone that is in over Wi-Fi."""
+        headunit('/headunit/car.sh bare')
+        data, login, access = self.stick()
+        self.assertTrue(give('/headunit/update.sh', data))
+        self.assertEqual(files('$UPDATE/slot').keys() - {'version'}, shipped('slot').keys())
+        self.assertFalse(state(login)['ok'], 'open before the restart')
+        headunit('/fs/ram3/nbt-aa-slot/nbt_reset')
+        self.wait(lambda: state(login).get('running') and state(login)['slots']['a']['proven'], 'the plug-in')
+        now = state(login)
+        self.assertEqual((now['running'], now['booted'], now['selected'], now['staged']), ('a', 'a', 'a', None))
+        self.assertEqual(now['slots'], {'a': {'version': PACK['version'], 'proven': True}, 'b': {'version': None, 'proven': False}})
+        self.assertEqual(now['access'], {'able': True, 'open': True, 'live': True})
+        self.assertEqual(json.loads(bridge.state(HOST, WIFI_PORT, 'admin', 'admin'))['kind'], 'password')
+        installed = files('$RT/slot-a')
+        self.assertEqual({name: installed.get(name) for name in shipped('slot')}, shipped('slot'))
+        # nbt_wifi takes the key from the stick and keeps the network's name
+        headunit('printf "ssid BMW 12345\\npassphrase %s\\nchannel 36\\n" "$(cat "$RT/wifi.psk")" > "$RT/wifi.ap"')
+        found = json.loads(bridge.network(*login))
+        self.assertEqual((found['ssid'], found['key']), ('BMW 12345', access['key']))
+        # From here on the app updates like in any other car
+        self.assertTrue(json.loads(bridge.install(*login, Sink()))['ok'])
+        self.assertEqual(state(login)['staged'], PACK['version'])
+
+    def test_stick_without_coding(self):
+        """Without REMOTE_HMI nothing happens at first, and a second stick with SRM brings the plug-in."""
+        headunit('/headunit/car.sh uncoded')
+        for srm in (False, True):
+            data, login, _ = self.stick(srm)
+            self.assertTrue(give('/headunit/update.sh', data))
+            headunit('/fs/ram3/nbt-aa-slot/nbt_reset')
+            if srm:
+                self.wait(lambda: state(login).get('running') == 'a', 'the plug-in')
+            else:
+                self.wait(lambda: headunit('pgrep -f "[r]eboot.sh" || true').strip() == '', 'the start to end')
+                self.assertFalse(state(login)['ok'])
+        self.assertEqual(state(login)['slots']['a']['version'], PACK['version'])
+
+    def test_stick_pulled_out_early(self):
+        headunit('/headunit/car.sh bare')
+        data, login, _ = self.stick()
+        give('/headunit/update.sh', data[:len(data) // 2])
+        self.assertNotIn('request', files('$UPDATE'))
+        headunit('/fs/ram3/nbt-aa-slot/nbt_reset')
+        self.wait(lambda: headunit('pgrep -f "[r]eboot.sh" || true').strip() == '', 'the start to end')
+        self.assertEqual(files('$RT/slot-a'), {})
+        self.assertFalse(state(login)['ok'])
+
+    def test_stick_in_a_car_that_has_it(self):
+        """The version that runs stays in its slot, as with an update."""
+        running = files('$RT/slot-a')
+        data, login, _ = self.stick()
+        self.assertTrue(give('/headunit/update.sh', data))
+        now = self.restart()[-1]
+        self.assertEqual((now['running'], now['slots']['b']['version']), ('b', PACK['version']))
+        self.assertEqual(files('$RT/slot-a'), running)
+        self.wait(lambda: state(login)['ok'], 'port %d' % WIFI_PORT)
 
 
 if __name__ == '__main__':

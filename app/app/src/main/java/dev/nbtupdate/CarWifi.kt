@@ -9,6 +9,7 @@ import android.net.NetworkRequest
 import android.net.wifi.WifiNetworkSpecifier
 import android.os.Handler
 import android.os.Looper
+import android.os.PatternMatcher
 import android.os.SystemClock
 import java.net.Inet4Address
 import kotlinx.coroutines.channels.awaitClose
@@ -34,7 +35,7 @@ private const val FIRST_LOOK = 1_500L
  * although it has no internet. With Bluetooth on nothing is asked for: the car would start Android Auto over this network
  * and close the port to the head unit.
  */
-fun carWifiLink(context: Context, ssid: String, key: String): Flow<Link> = callbackFlow {
+fun carWifiLink(context: Context, ssid: String, key: String, named: Boolean): Flow<Link> = callbackFlow {
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     val main = Handler(Looper.getMainLooper())
     var current: Network? = null
@@ -89,7 +90,10 @@ fun carWifiLink(context: Context, ssid: String, key: String): Flow<Link> = callb
             }
         }
         asked = callback
-        val network = WifiNetworkSpecifier.Builder().setSsid(ssid).setWpa2Passphrase(key).build()
+        val network = WifiNetworkSpecifier.Builder().setWpa2Passphrase(key).apply {
+            // With only the beginning of the name Android lets the user choose
+            if (named) setSsid(ssid) else setSsidPattern(PatternMatcher(ssid, PatternMatcher.PATTERN_PREFIX))
+        }.build()
         connectivity.requestNetwork(
             NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(network).build(),

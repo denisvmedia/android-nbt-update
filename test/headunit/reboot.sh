@@ -8,7 +8,7 @@ read -r down boot prove < "$STATE/times"
 valid() { [ -e "$RT/slot-$1/libNbtAndroidAutoMain.so" ] && [ ! -e "$RT/slot-$1/unproven" ]; }
 other() { [ "$1" = a ] && echo b || echo a; }
 choose() {
-  selected=$(cat "$RT/slot")
+  selected=$(cat "$RT/slot" 2>/dev/null)
   if valid "$selected"; then running=$selected
   elif valid "$(other "$selected")"; then running=$(other "$selected")
   else running=none; fi
@@ -29,9 +29,19 @@ sleep "$down"
 rm -f "$STATE/down"
 sleep "$boot"
 
-if grep -q NbtAndroidAutoUpdate "$PLUGIN/libNbtAndroidAuto.so" && grep -q '^install auto' "$UPDATE/request" 2>/dev/null; then
+# iDrive only loads the plug-in's loader with REMOTE_HMI coded. Without it SRM has to bring the plug-in's guard, which does
+# the same (aa_guard.c).
+guard=/var/opt/sys/libnbt_aa_guard.so
+if [ -e "$STATE/uncoded" ]; then loader=$guard; else loader=$PLUGIN/libNbtAndroidAuto.so; fi
+if [ "$loader" = "$guard" ] && ! grep -q "$guard" /var/opt/sys/srm.cfg 2>/dev/null; then
+  echo "nothing loads the plug-in"
+  exit 0
+fi
+
+if grep -q NbtAndroidAutoUpdate "$loader" && grep -q '^install auto' "$UPDATE/request" 2>/dev/null; then
   version=$(cat "$UPDATE/slot/version")
-  selected=$(cat "$RT/slot")
+  selected=$(cat "$RT/slot" 2>/dev/null)
+  mkdir -p "$RT"
   skip=
   # Failed here before, or there already
   for slot in a b; do
@@ -56,6 +66,7 @@ fi
 (sleep "$prove"; touch "$STATE/wifi") &
 announce
 echo "runs $running, selected $selected"
+[ "$running" = none ] && exit 0
 if [ ! -e "$RT/slot-$running/proven" ]; then
   touch "$RT/slot-$running/unproven"
   sleep "$prove"

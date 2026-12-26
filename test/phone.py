@@ -5,7 +5,8 @@ import subprocess
 import time
 import xml.etree.ElementTree as ET
 
-PACKAGE = 'dev.nbtupdate.debug'
+EDITION = os.environ.get('EDITION', 'stable')
+PACKAGE = 'dev.nbtupdate.experimental.debug' if EDITION == 'experimental' else 'dev.nbtupdate.debug'
 DUMP = '/data/local/tmp/screen.xml'
 
 

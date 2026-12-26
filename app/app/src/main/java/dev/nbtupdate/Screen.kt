@@ -100,10 +100,13 @@ class Actions(
     val askGitHub: (Boolean) -> Unit = {},
     val choose: (Release) -> Unit = {},
     val browse: (String) -> Unit = {},
+    val watchDrives: (Boolean) -> Unit = {},
+    val writeStick: () -> Unit = {},
+    val setUncoded: (Boolean) -> Unit = {},
     val noticeShown: () -> Unit = {},
 )
 
-enum class Sheet { Log, Connection, Wireless, Car, Versions }
+enum class Sheet { Log, Connection, Wireless, Car, Versions, Stick }
 
 @Composable
 fun UpdateScreen(ui: Ui, actions: Actions, open: Sheet? = null) {
@@ -144,7 +147,7 @@ fun UpdateScreen(ui: Ui, actions: Actions, open: Sheet? = null) {
                 AnimatedContent(
                     ui, contentKey = { it.stage::class },
                     transitionSpec = { fadeIn() togetherWith fadeOut() }, label = "page",
-                ) { Page(it, actions) { sheet = Sheet.Versions } }
+                ) { Page(it, actions, { sheet = Sheet.Versions }) { sheet = Sheet.Stick } }
             }
         }
     }
@@ -154,6 +157,7 @@ fun UpdateScreen(ui: Ui, actions: Actions, open: Sheet? = null) {
         Sheet.Wireless -> WirelessSheet(ui, actions) { sheet = null }
         Sheet.Car -> CarSheet(ui, actions) { sheet = null }
         Sheet.Versions -> VersionsSheet(ui, actions) { sheet = null }
+        Sheet.Stick -> StickSheet(ui, actions) { sheet = null }
         null -> Unit
     }
 }
@@ -163,7 +167,11 @@ private fun TopBar(speak: (Language) -> Unit, open: (Sheet) -> Unit) = Row(
     Modifier.fillMaxWidth().statusBarsPadding().padding(start = 20.dp, end = 8.dp, top = 6.dp, bottom = 6.dp),
     verticalAlignment = Alignment.CenterVertically,
 ) {
-    Text("NBT Update", Modifier.weight(1f), style = MaterialTheme.typography.titleLarge)
+    Column(Modifier.weight(1f)) {
+        Text("NBT Update", style = MaterialTheme.typography.titleLarge)
+        if (BuildConfig.EXPERIMENTAL) Text(tr("экспериментальная", "experimental"), color = MaterialTheme.colorScheme.secondary,
+            style = MaterialTheme.typography.labelMedium)
+    }
     val other = if (language == Language.Russian) Language.English else Language.Russian
     TextButton({ speak(other) }, Modifier.semantics { contentDescription = if (other == Language.English) "Switch to English" else "Переключить на русский" }) {
         Text(other.code.uppercase())
@@ -231,7 +239,9 @@ private fun Ui.headCaption(): String {
 // ------------------------------------------------------------------------------------------------ the pages
 
 @Composable
-private fun Page(ui: Ui, actions: Actions, versions: () -> Unit) = Column(verticalArrangement = Arrangement.spacedBy(20.dp)) {
+private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Unit) = Column(
+    verticalArrangement = Arrangement.spacedBy(20.dp),
+) {
     val stage = ui.stage
     when (stage) {
         Stage.Starting -> Heading(tr("Готовим пакет", "Getting the package ready"),
@@ -254,6 +264,7 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit) = Column(vertic
                     tr("Через адаптер USB-C → Ethernet.", "Through a USB-C to Ethernet adapter."))
             }
             if (ui.resume) ResumeNote()
+            StickCard(stick)
             if (ui.access == null) {
                 Quiet(tr("Кабель нужен только в первый раз. Потом приложение предложит включить доступ по Wi-Fi.",
                     "The cable is only needed the first time. After that the app offers access over Wi-Fi."))
@@ -275,8 +286,8 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit) = Column(vertic
 
         Stage.Joining -> {
             Heading(tr("Подключаемся к Wi-Fi машины", "Joining the car's Wi-Fi"),
-                tr("Когда Android спросит про сеть «${ui.access?.ssid}», разреши подключение.",
-                    "When Android asks about the network \"${ui.access?.ssid}\", allow it."))
+                tr("Когда Android спросит про сеть «${ui.access?.name}», разреши подключение.",
+                    "When Android asks about the network \"${ui.access?.name}\", allow it."))
             Card {
                 Bullet(
                     tr("Зажигание включено, экран iDrive горит.", "The ignition is on and the iDrive screen is lit."))
@@ -288,8 +299,8 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit) = Column(vertic
 
         Stage.NoWifi -> {
             Heading(tr("Не подключились к Wi-Fi", "Could not join the Wi-Fi"),
-                tr("Сеть «${ui.access?.ssid}» не нашлась, или подключение не разрешили.",
-                    "The network \"${ui.access?.ssid}\" was not found, or the request was declined."))
+                tr("Сеть «${ui.access?.name}» не нашлась, или подключение не разрешили.",
+                    "The network \"${ui.access?.name}\" was not found, or the request was declined."))
             Card {
                 Bullet(tr("Проверь зажигание и свисток в USB машины.",
                     "Check the ignition and the Wi-Fi stick in the car's USB port."))
@@ -476,8 +487,10 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit) = Column(vertic
     }
     when (stage) {
         // No car yet: time to read what is new
-        Stage.NoNetwork, Stage.Sharing, Stage.VpnInTheWay, is Stage.WrongAddress, Stage.BluetoothOn, Stage.NoWifi, Stage.Silent ->
+        Stage.NoNetwork, Stage.Sharing, Stage.VpnInTheWay, is Stage.WrongAddress, Stage.BluetoothOn, Stage.NoWifi, Stage.Silent -> {
             PackCard(ui, versions)
+            StickCard(stick)
+        }
         else -> Unit
     }
 }
@@ -680,7 +693,7 @@ fun Card(content: @Composable ColumnScope.() -> Unit) = Column(
 fun Line() = HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
 
 @Composable
-private fun Numbered(number: Int, title: String, body: String) =
+fun Numbered(number: Int, title: String, body: String) =
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         Box(
             Modifier.size(28.dp).background(MaterialTheme.colorScheme.primaryContainer, CircleShape),

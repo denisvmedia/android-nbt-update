@@ -22,6 +22,21 @@ android {
         // Phones are arm64. The emulator on GitHub's runners is x86_64.
         ndk { abiFilters(*(findProperty('nbtAbis') ?: 'arm64-v8a').split(',')) }
     }
+    // The experimental edition has what nobody has tried in a car yet. It is an app of its own, next to the stable one.
+    flavorDimensions = ['edition']
+    productFlavors {
+        stable {
+            dimension 'edition'
+            manifestPlaceholders = [appName: 'NBT Update']
+            buildConfigField 'boolean', 'EXPERIMENTAL', 'false'
+        }
+        experimental {
+            dimension 'edition'
+            applicationIdSuffix '.experimental'
+            manifestPlaceholders = [appName: 'NBT Update Experimental']
+            buildConfigField 'boolean', 'EXPERIMENTAL', 'true'
+        }
+    }
     signingConfigs {
         if (keystore) release {
             storeFile file(keystore)

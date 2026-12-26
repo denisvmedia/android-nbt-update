@@ -41,7 +41,7 @@ class GalleryActivity : ComponentActivity() {
                 val shown = "${language.code}-%02d".format(page)
                 LaunchedEffect(shown) {
                     repeat(3) { withFrameNanos {} }
-                    Log.i("Gallery", "shows $shown")
+                    Log.i("Gallery", "shows $shown of ${pages.size}")
                 }
             }
         }
@@ -144,9 +144,21 @@ class GalleryActivity : ComponentActivity() {
             inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf.copy(fetching = Fetching(NEXT, 0.4f))),
             inCar.copy(stage = Stage.NoCable, link = Link.None,
                 shelf = Shelf(trouble = tr("Список не обновился: нет интернета", "The list was not updated: no internet"))),
+        ) + if (BuildConfig.EXPERIMENTAL) sticks else emptyList()
+
+        /** Only in the experimental edition. */
+        private val sticks get() = listOf(
+            inCar.copy(stage = Stage.NoCable, link = Link.None),
+            inCar.copy(stage = Stage.NoCable, link = Link.None),
+            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"))),
+            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"), written = true, uncoded = true)),
+            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"),
+                trouble = tr("Не получилось: флешка записала не то, что нужно. Попробуй другую",
+                    "That did not work: the stick did not keep what was written. Try another one"))),
+            onAir.copy(stage = Stage.Joining, link = Link.Joining, access = access.copy(ssid = "BMW ", named = false)),
         )
         val sheets = mapOf(33 to Sheet.Car, 34 to Sheet.Connection, 35 to Sheet.Car, 40 to Sheet.Versions, 41 to Sheet.Versions,
-            42 to Sheet.Versions)
+            42 to Sheet.Versions, 44 to Sheet.Stick, 45 to Sheet.Stick, 46 to Sheet.Stick, 47 to Sheet.Stick)
 
         fun wireless(stop: String?, status: StepStatus, note: String, advice: String): Wireless {
             val done = listOf("version" to tr("Версия плагина", "Plug-in version") to NEW,

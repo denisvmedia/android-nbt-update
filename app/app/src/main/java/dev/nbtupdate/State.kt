@@ -16,18 +16,23 @@ const val CAR_WIFI = "192.168.105."
 /** How the phone reaches the head unit. */
 enum class Road { Cable, Wifi }
 
-/** The car's network and the login of the head unit in it, see access.py. */
+/** The car's network and the login of the head unit in it, see access.py. named: false while only the beginning of the
+ *  network's name is known, after an installation from a USB stick. */
 data class WifiAccess(
     val ssid: String, val key: String, val host: String, val port: Int, val user: String, val password: String,
+    val named: Boolean = true,
 ) {
     val target get() = Target(host, port, password, user)
 
+    /** For the user. */
+    val name get() = if (named) ssid else "${ssid.trim()} …"
+
     fun json(): JSONObject = JSONObject().put("ssid", ssid).put("key", key).put("host", host).put("port", port)
-        .put("user", user).put("password", password)
+        .put("user", user).put("password", password).put("named", named)
 
     companion object {
         fun from(json: JSONObject) = WifiAccess(json.getString("ssid"), json.getString("key"), json.getString("host"),
-            json.getInt("port"), json.getString("user"), json.getString("password"))
+            json.getInt("port"), json.getString("user"), json.getString("password"), json.optBoolean("named", true))
     }
 }
 
@@ -142,6 +147,7 @@ data class Ui(
     /** The archives in Downloads, newest first. */
     val logs: List<SavedLogs> = emptyList(),
     val shelf: Shelf = Shelf(),
+    val stick: StickState = StickState(),
 ) {
     val target get() = access?.target?.takeIf { road == Road.Wifi } ?: cable
 
