@@ -115,6 +115,9 @@ sealed interface Stage {
     data class FellBack(val car: Car) : Stage
     /** step: where it stopped, as in InstrumentPanel. */
     data class Failed(val detail: String, val step: Int) : Stage
+
+    /** The plug-in was removed and the head unit restarted. */
+    data object Removed : Stage
 }
 
 /** file: what the notice is about; it can be sent from there. */

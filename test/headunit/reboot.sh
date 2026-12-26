@@ -38,7 +38,11 @@ if [ "$loader" = "$guard" ] && ! grep -q "$guard" /var/opt/sys/srm.cfg 2>/dev/nu
   exit 0
 fi
 
-if grep -q NbtAndroidAutoUpdate "$loader" && grep -q '^install auto' "$UPDATE/request" 2>/dev/null; then
+if grep -q '^uninstall' "$UPDATE/request" 2>/dev/null; then
+  rm -rf "${PLUGIN:?}" "${RT:?}" "${UPDATE:?}" "$INFO" "$STATE/wifi"
+  echo "uninstalled"
+  exit 0
+elif grep -q NbtAndroidAutoUpdate "$loader" && grep -q '^install auto' "$UPDATE/request" 2>/dev/null; then
   version=$(cat "$UPDATE/slot/version")
   selected=$(cat "$RT/slot" 2>/dev/null)
   mkdir -p "$RT"

@@ -64,6 +64,13 @@ class HeadUnit(private val context: Context, private val onLine: (String) -> Uni
 
     suspend fun reboot(target: Target): Reply<Unit> = call("reboot", target, sink()) {}
 
+    /** Queue the plug-in's removal; it is gone after the next restart. */
+    suspend fun uninstall(target: Target): Reply<Unit> = call("uninstall", target, sink()) {}
+
+    /** Choose which slot the head unit starts next. The restart is a separate step. */
+    suspend fun selectSlot(target: Target, slot: Char): Reply<Unit> =
+        call("select_slot", target, slot.toString(), sink()) {}
+
     /** What a bug report asks about the car, see about.py. */
     suspend fun car(target: Target): Reply<Map<String, String>> = call("car", target) { json ->
         val known = json.getJSONArray("known")

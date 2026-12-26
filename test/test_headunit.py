@@ -139,6 +139,24 @@ class HeadUnit(unittest.TestCase):
         now = self.restart()[-1]
         self.assertEqual((now['running'], now['slots']['b']['proven']), ('b', True))
 
+    def test_go_back(self):
+        """Switch to the other slot and restart, as iDrive's About does."""
+        self.assertEqual(state()['running'], 'a')
+        self.assertTrue(json.loads(bridge.select_slot(*LOGIN, 'b', Sink()))['ok'])
+        now = self.restart()[-1]
+        self.assertEqual(now['running'], 'b')
+        self.assertEqual(now['slots']['b']['version'], '2026.12.21.126-5901f8ab')
+        self.assertEqual(now['slots']['a']['version'], OLD)
+
+    def test_uninstall(self):
+        """Queue the removal, restart, and the plug-in is gone; the other slot's files go too."""
+        self.assertTrue(json.loads(bridge.uninstall(*LOGIN, Sink()))['ok'])
+        self.assertTrue(json.loads(bridge.reboot(*LOGIN, Sink()))['ok'])
+        self.wait(lambda: state()['ok'] and state()['running'] is None, 'the plug-in to be gone')
+        now = state()
+        self.assertEqual((now['slots']['a']['version'], now['slots']['b']['version']), (None, None))
+        self.assertEqual(headunit('ls "$RT" 2>/dev/null | wc -l').strip(), '0')
+
     def test_logs(self):
         headunit('/headunit/wireless.sh running')
         with tempfile.TemporaryDirectory() as folder:
