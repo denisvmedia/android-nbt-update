@@ -1,0 +1,8 @@
+#!/bin/sh
+case "$1" in
+  -s) echo QNX;;
+  -m) echo x86pc;;
+  -r) echo 6.5.0;;
+  -a) echo 'QNX hu-intel 6.5.0 2013/07/12-16:53:36EDT x86pc x86';;
+  *) echo QNX;;
+esac

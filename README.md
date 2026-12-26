@@ -1,0 +1,102 @@
+# NBT Update
+
+[Русская версия](README.ru.md)
+
+An Android app that installs and updates [NBT Android Auto](https://github.com/valinet/nbt-aacp), the plug-in that brings
+Android Auto and CarPlay to the original BMW NBT head unit. The plug-in's own installer needs a computer, this app does the
+same from a phone: over an ENET cable, or over the car's Wi-Fi once that is switched on.
+
+![The app](docs/screens.png)
+
+## What it does
+
+- Shows which version runs in the car, installs another one into the free slot, restarts the head unit, and waits until
+  the head unit has accepted the new version. The old version stays in the other slot.
+- Finds new releases of the plug-in on GitHub, shows what is new, and downloads the one you choose. A release is also
+  inside the app, so in the garage you need no internet.
+- Saves the head unit's logs to Downloads.
+- Checks step by step why wireless Android Auto does not start, and says what to do about it.
+- Keeps what bug reports ask about the car, to read and copy without a connection.
+
+It runs the installer that comes with each release, unchanged, with all its checks. The app adds the screens and picks the
+right network.
+
+## What you need
+
+- A BMW with an NBT head unit that the plug-in [works on](https://github.com/valinet/nbt-aacp#compatibility), with SSH
+  open on it. The first installation is described in the
+  [plug-in's guide](https://github.com/valinet/nbt-aacp#install).
+- An Android 10 or newer phone with an arm64 processor.
+- An ENET cable (OBD2 to Ethernet) and a USB-C to Ethernet adapter.
+- A phone that lets you set a static IP address for Ethernet. Samsung phones do. Some others do not, and then the cable
+  does not work with them.
+
+## Use
+
+1. Install `nbt-update.apk` from the [releases page](../../releases) and open it at home once. If it offers a new version,
+   download it there.
+2. Plug the adapter in and set the address in Android's Ethernet settings. The app has the values to copy:
+
+   | Field | Value |
+   |---|---|
+   | IP address | `169.254.250.250` |
+   | Mask | `255.255.0.0` |
+   | Gateway | `169.254.199.99` |
+   | DNS | `1.1.1.1` |
+
+3. In the car turn the ignition on, better with the engine running, and connect the cable. The app notices it and shows
+   both versions. Up to here nothing has changed in the car.
+4. Tap **Install**, then **Restart the head unit**. Leave the ignition on until the app says **Done**. The head unit
+   accepts a new version after it has run for 2 minutes, otherwise it goes back to the old one.
+
+**Without the cable next time.** While the cable is connected, tap **Switch on access over Wi-Fi**. The app makes up a
+password for the head unit and remembers it. It works after the next restart and needs a Wi-Fi stick that the plug-in
+supports. Turn Bluetooth off on the phone while you use it, or the car starts Android Auto and closes the way in.
+
+If something goes wrong, the plug-in can also be switched off with a USB stick, see its
+[documentation](https://github.com/valinet/nbt-aacp#install). Do not run `shutdown` on the head unit over SSH: it may hang
+until the battery is disconnected.
+
+**Without the app.** `nbt-update-termux.zip` holds the same functions as a menu for Termux or any computer with Python:
+unpack it, install `paramiko>=3.4,<4`, and run `nbt.py`. In Termux `setup.sh` does the preparation. The menu is in Russian.
+
+## Build
+
+```sh
+./build.sh                                     # the newest release of the plug-in goes into the app
+./build.sh NBT-AndroidAuto-Installer-...-python.zip   # or this one
+```
+
+It needs Docker and Python 3 and puts the APK into `dist/`. Without a key of your own the APK is signed with a debug key and
+does not install over a published one.
+
+- `app/`: the screens, in Kotlin, and `bridge.py`, which connects them to the Python part.
+- `termux/`: the Python part. The app and the Termux version share it.
+- `test/`: the tests, and in `test/headunit/` a container that behaves like a head unit during an update.
+
+## Tests and releases
+
+Every night a [workflow](.github/workflows/nightly.yml) takes the newest release of the plug-in and tests the app with it:
+
+- The release's own installer updates the stand-in for the head unit. The tests compare every file, cut the connection in
+  the middle, let the new version crash, and check that the old one still runs.
+- On an emulator the app installs the build inside, finds a newer one, downloads it, and installs that too. Pictures of
+  every step and every screen are in the artifact `screenshots`.
+- The programs of the release still have to write the log lines that the app reads.
+
+If everything passes and this release was not published here yet, the workflow tags it and
+[releases](.github/workflows/release.yml) the app with it. If anything fails, nothing is published, and it stays like that
+every night until somebody has fixed the app or the test.
+
+To publish a change of the app itself, push a tag with the plug-in's version and a number, like
+`v2026.12.25.161-f2580048-2`.
+
+The release needs two secrets: `KEYSTORE_BASE64`, the key as a Base64 text, and `KEYSTORE_PASSWORD`.
+`certificate.sha256` is the fingerprint of the published key, and the release stops when the key is another one.
+
+## License
+
+[MIT](LICENSE) for the sources here. The release files contain the plug-in, which is for noncommercial use only, see
+[NOTICE.md](NOTICE.md).
+
+You use it at your own risk. This is not a BMW or Google product.

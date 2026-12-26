@@ -1,0 +1,9 @@
+#!/bin/sh
+cat <<'X'
+USB 0 (EHCI) v1.10, v1.01 DDK, v1.01 HCD
+
+Device Address             : 1
+Vendor                     : 0x2c4e (Realtek)
+Product                    : 0x010a (802.11ac NIC)
+Class                      : 0x00 (Independant per interface)
+X

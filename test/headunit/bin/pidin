@@ -1,0 +1,4 @@
+#!/bin/sh
+# Only what access.py asks
+pidof dropbear > /dev/null && echo ' 1234 1 /fs/ram3/nbt-web-server/nbt_remote --service'
+exit 0

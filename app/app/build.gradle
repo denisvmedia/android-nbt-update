@@ -1,0 +1,74 @@
+plugins {
+    id 'com.android.application'
+    id 'org.jetbrains.kotlin.android'
+    id 'org.jetbrains.kotlin.plugin.compose'
+    id 'com.chaquo.python'
+}
+
+def keystore = System.getenv('KEYSTORE')
+
+android {
+    namespace 'dev.nbtupdate'
+    compileSdk 36
+    defaultConfig {
+        applicationId 'dev.nbtupdate'
+        minSdk 29
+        // 37 asks for a permission to reach local addresses
+        targetSdk 36
+        versionCode((findProperty('nbtVersionCode') ?: '1') as int)
+        // The version of the plug-in inside: the app compares it with the releases on GitHub
+        versionName findProperty('nbtVersion') ?: '0'
+        buildConfigField 'String', 'RELEASES', "\"${findProperty('nbtReleases') ?: 'https://api.github.com/repos/valinet/nbt-aacp/releases?per_page=15'}\""
+        // Phones are arm64. The emulator on GitHub's runners is x86_64.
+        ndk { abiFilters(*(findProperty('nbtAbis') ?: 'arm64-v8a').split(',')) }
+    }
+    signingConfigs {
+        if (keystore) release {
+            storeFile file(keystore)
+            storePassword System.getenv('KEYSTORE_PASSWORD')
+            keyAlias System.getenv('KEY_ALIAS') ?: 'sideload'
+            keyPassword System.getenv('KEYSTORE_PASSWORD')
+        }
+    }
+    buildTypes {
+        // Without the key the app still builds, but it does not install over a published one
+        release { signingConfig keystore ? signingConfigs.release : signingConfigs.debug }
+        // For the tests: GalleryActivity shows every screen without a car, and plain HTTP reaches a stand-in for GitHub
+        debug { applicationIdSuffix '.debug' }
+    }
+    buildFeatures { compose true; buildConfig true }
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_21
+        targetCompatibility JavaVersion.VERSION_21
+    }
+    // The only fatal finding is the target SDK rule of Google Play
+    lint { checkReleaseBuilds false }
+}
+
+kotlin { jvmToolchain(21) }
+
+dependencies {
+    implementation platform('androidx.compose:compose-bom:2025.10.01')
+    implementation 'androidx.activity:activity-compose:1.11.0'
+    implementation 'androidx.compose.foundation:foundation'
+    implementation 'androidx.compose.material3:material3'
+    implementation 'androidx.compose.ui:ui'
+    implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
+    implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
+    testImplementation 'junit:junit:4.13.2'
+    testImplementation 'org.json:json:20250517'
+}
+
+chaquopy {
+    defaultConfig {
+        version = '3.12'
+        pip {
+            // The newest versions Chaquopy has as Android builds for Python 3.12
+            install 'cryptography==42.0.8'
+            install 'bcrypt==3.2.2'
+            install 'pynacl==1.5.0'
+            // paramiko 4 dropped ssh-rsa, the only host key type the NBT offers
+            install 'paramiko==3.5.1'
+        }
+    }
+}

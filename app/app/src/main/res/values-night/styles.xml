@@ -1,0 +1,6 @@
+<resources>
+    <style name="App" parent="android:Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0E141A</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

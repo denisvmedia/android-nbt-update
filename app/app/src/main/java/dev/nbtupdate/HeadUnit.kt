@@ -1,0 +1,112 @@
+package dev.nbtupdate
+
+import android.content.Context
+import com.chaquo.python.PyObject
+import com.chaquo.python.Python
+import com.chaquo.python.android.AndroidPlatform
+import java.io.File
+import java.util.concurrent.Executors
+import kotlinx.coroutines.asCoroutineDispatcher
+import kotlinx.coroutines.withContext
+import org.json.JSONObject
+
+enum class Trouble { Unreachable, Password, Unsupported, Dropped, Other }
+
+sealed interface Reply<out T> {
+    data class Ok<T>(val value: T) : Reply<T>
+    data class Failed(val trouble: Trouble, val detail: String) : Reply<Nothing>
+}
+
+/** Called by bridge.py, which looks the methods up by name. */
+class Sink(private val onLine: (String) -> Unit, private val onProgress: (Int, Int, String) -> Unit) {
+    fun line(text: String) = onLine(text)
+    fun progress(done: Int, total: Int, file: String) = onProgress(done, total, file)
+}
+
+/** The Python installer that comes with each release. One thread: its calls block and must not overlap. */
+class HeadUnit(private val context: Context, private val onLine: (String) -> Unit) {
+    private val thread = Executors.newSingleThreadExecutor().asCoroutineDispatcher()
+    private lateinit var bridge: PyObject
+
+    /** Checks this release and works with it from now on. Throws when it is no good, and the one before stays. */
+    suspend fun load(archive: File): Pack = withContext(thread) {
+        if (!Python.isStarted()) Python.start(AndroidPlatform(context))
+        bridge = Python.getInstance().getModule("bridge")
+        bridge.callAttr("speak", language.code)
+        val pack = JSONObject(
+            bridge.callAttr("prepare", archive.path, File(context.filesDir, "package").path).toString(),
+        )
+        Pack(pack.getString("version"), pack.getInt("files"))
+    }
+
+    suspend fun state(target: Target): Reply<Car> = call("state", target) { json ->
+        val slots = json.getJSONObject("slots")
+        Car(
+            running = json.slot("running"),
+            booted = json.slot("booted"),
+            selected = json.slot("selected") ?: 'a',
+            slots = listOf('a', 'b').associateWith { name ->
+                val slot = slots.getJSONObject(name.toString())
+                Slot(if (slot.isNull("version")) null else slot.getString("version"), slot.getBoolean("proven"))
+            },
+            staged = json.text("staged"),
+            ticked = json.getBoolean("ticked"),
+            software = json.text("software"),
+            entry = json.getJSONObject("access").let {
+                Entry(it.getBoolean("able"), it.getBoolean("open"), it.getBoolean("live"))
+            },
+        )
+    }
+
+    suspend fun install(target: Target, onProgress: (Int, Int, String) -> Unit): Reply<Unit> =
+        call("install", target, Sink(onLine, onProgress)) {}
+
+    suspend fun reboot(target: Target): Reply<Unit> = call("reboot", target, sink()) {}
+
+    /** What a bug report asks about the car, see about.py. */
+    suspend fun car(target: Target): Reply<Map<String, String>> = call("car", target) { json ->
+        val known = json.getJSONArray("known")
+        List(known.length()) { known.getJSONArray(it) }.associate { it.getString(0) to it.getString(1) }
+    }
+
+    suspend fun speak(language: Language) = withContext(thread) { bridge.callAttr("speak", language.code) }
+
+    suspend fun openWifi(target: Target): Reply<WifiAccess> = call("open_wifi", target, sink(), read = WifiAccess::from)
+
+    suspend fun closeWifi(target: Target): Reply<Unit> = call("close_wifi", target, sink()) {}
+
+    suspend fun wireless(target: Target, facts: String): Reply<Wireless> = call("wireless", target, facts) { json ->
+        val steps = json.getJSONArray("steps")
+        Wireless(
+            steps = List(steps.length()) { index ->
+                val step = steps.getJSONObject(index)
+                Step(step.getString("id"), step.getString("title"),
+                    StepStatus.entries.first { it.name.equals(step.getString("status"), ignoreCase = true) },
+                    step.getString("note"), step.getString("advice"))
+            },
+            stop = json.text("stop"), ssid = json.text("ssid"), password = json.text("password"),
+        )
+    }
+
+    suspend fun logs(target: Target, folder: File, facts: String): Reply<File> =
+        call("logs", target, folder.path, facts, sink()) { File(it.getString("file")) }
+
+    private fun sink() = Sink(onLine) { _, _, _ -> }
+
+    private suspend fun <T> call(
+        name: String, target: Target, vararg more: Any, read: (JSONObject) -> T,
+    ): Reply<T> = withContext(thread) {
+        val json = JSONObject(bridge.callAttr(name, target.host, target.port, target.user, target.password, *more).toString())
+        if (json.getBoolean("ok")) {
+            Reply.Ok(read(json))
+        } else {
+            val trouble = Trouble.entries.first { it.name.equals(json.getString("kind"), ignoreCase = true) }
+            Reply.Failed(trouble, json.getString("detail"))
+        }
+    }
+
+    private fun JSONObject.text(key: String): String? = if (isNull(key)) null else getString(key)
+
+    private fun JSONObject.slot(key: String): Char? =
+        if (isNull(key)) null else getString(key).firstOrNull()?.takeIf { it == 'a' || it == 'b' }
+}

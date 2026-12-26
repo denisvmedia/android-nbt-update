@@ -1,0 +1,42 @@
+name: Nightly
+
+# Takes the newest release of the plug-in, builds the app around it, and tests both. When everything works and this release
+# was not published here yet, it gets a tag, and the tag gets a release. When something fails, nothing is published until
+# somebody has looked at it.
+on:
+  schedule:
+    - cron: '17 2 * * *'
+  workflow_dispatch:
+
+concurrency: nightly
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    uses: ./.github/workflows/build.yml
+
+  tag:
+    needs: test
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write # the tag
+      actions: write # starting release.yml: a tag pushed with this token does not start it
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Tag a new release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ needs.test.outputs.version }}
+        run: |
+          if gh release list --limit 100 --json tagName --jq '.[].tagName' | grep -qE "^$TAG(-[0-9]+)?$"; then
+            echo "$TAG is published already" >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+          if ! git ls-remote --exit-code origin "refs/tags/$TAG"; then
+            git tag "$TAG"
+            git push origin "$TAG"
+          fi
+          gh workflow run release.yml --ref "$TAG"
+          echo "$TAG: release started" >> "$GITHUB_STEP_SUMMARY"

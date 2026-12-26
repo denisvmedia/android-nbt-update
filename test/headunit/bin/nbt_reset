@@ -1,0 +1,6 @@
+#!/bin/bash
+# The plug-in's restart program. $STATE/mode refuse: nothing happens.
+. /headunit/paths.sh
+[ "$(cat "$STATE/mode")" = refuse ] && exit 0
+setsid /headunit/reboot.sh >> /var/log/reboot.log 2>&1 < /dev/null &
+exit 0

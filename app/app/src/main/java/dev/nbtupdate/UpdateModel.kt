@@ -1,0 +1,442 @@
+package dev.nbtupdate
+
+import android.app.Application
+import android.content.ContentValues
+import android.net.Uri
+import android.os.Environment
+import android.os.SystemClock
+import android.provider.MediaStore
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.json.JSONObject
+
+/** Finds out by itself where the update stands and moves the screen along; the user only starts the changes. */
+@OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+class UpdateModel(private val app: Application) : AndroidViewModel(app) {
+    private val store = AccessStore(app)
+    private val books = CarBookStore(app)
+    private val releases = Releases(app)
+    private val state = MutableStateFlow(Ui(access = store.load(), book = books.load()))
+    val ui = state.asStateFlow()
+
+    private val headUnit = HeadUnit(app) { line -> state.update { it.copy(log = (it.log + line).takeLast(LOG_LINES)) } }
+    /** Goes up to ask Android for the car's network once more. */
+    private val attempt = MutableStateFlow(0)
+    private var search: Job? = null
+    private var examination: Job? = null
+
+    /** An install or a reboot. While it runs, a change of the link must not restart the search. */
+    private var work: Job? = null
+    private val working get() = work?.isActive == true
+
+    init {
+        viewModelScope.launch {
+            val shelf = releases.remembered()
+            state.update { it.copy(shelf = shelf) }
+            val pack = try {
+                firstPack()
+            } catch (e: Exception) {
+                return@launch show(Stage.Failed(
+                    tr("Пакет в приложении не читается: ${e.message}",
+                        "The package in the app cannot be read: ${e.message}"), step = 0))
+            }
+            take(pack)
+            launch { releases.online().collect { askGitHub() } }
+            val network = state.map { ui -> ui.access?.takeIf { ui.road == Road.Wifi }?.let { it.ssid to it.key } }
+            combine(network.distinctUntilChanged(), attempt) { wifi, _ -> wifi }.flatMapLatest { wifi ->
+                if (wifi == null) ethernetLink(app) else carWifiLink(app, wifi.first, wifi.second)
+            }.collect { link ->
+                state.update { it.copy(link = link) }
+                if (!working) look()
+            }
+        }
+    }
+
+    /** The build the user chose, or the one inside the app. */
+    private suspend fun firstPack(): Pack {
+        val chosen = releases.chosen() ?: return headUnit.load(releases.fromApp())
+        return try {
+            headUnit.load(chosen)
+        } catch (_: Exception) {
+            releases.choose(null)
+            headUnit.load(releases.fromApp())
+        }
+    }
+
+    private fun take(pack: Pack) = state.update { it.copy(pack = pack, log = it.log + tr(
+        "Пакет ${pack.version}, файлов: ${pack.files}", "Package ${pack.version}, ${pack.files} files")) }
+
+    /** Looks for new releases, not more often than once an hour unless the user wants it now. */
+    fun askGitHub(now: Boolean = false) {
+        // Before that the list from last time is not there yet, and online() asks right after it
+        if (state.value.pack == null) return
+        val shelf = state.value.shelf
+        val late = System.currentTimeMillis() - shelf.asked !in 0..ASK_GITHUB_AGAIN
+        if (shelf.asking || !now && !late) return
+        viewModelScope.launch {
+            shelve { it.copy(asking = true, trouble = null) }
+            try {
+                val found = releases.ask()
+                shelve { it.copy(releases = found, asked = System.currentTimeMillis(), asking = false) }
+            } catch (e: IOException) {
+                shelve { it.copy(asking = false, trouble = tr("Список не обновился: ${e.message}",
+                    "The list was not updated: ${e.message}")) }
+            }
+        }
+    }
+
+    /** This release instead of the one the app has now. Nothing happens in the car yet. */
+    fun choose(release: Release) {
+        if (!state.value.mayChangePack || working) return
+        viewModelScope.launch {
+            shelve { it.copy(fetching = Fetching(release.version, 0f), trouble = null) }
+            try {
+                val archive = if (release.version == releases.bundled) releases.fromApp()
+                else releases.fetch(release) { part -> shelve { it.copy(fetching = Fetching(release.version, part)) } }
+                val pack = headUnit.load(archive)
+                releases.choose(release.version)
+                take(pack)
+                val build = versionParts(pack.version).second ?: pack.version
+                state.update { it.copy(shelf = it.shelf.copy(fetching = null), notice = Notice(
+                    tr("Теперь в приложении $build", "The app now has $build"))) }
+                look()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                shelve { it.copy(fetching = null, trouble = tr("Не получилось: ${e.message}", "That did not work: ${e.message}")) }
+            }
+        }
+    }
+
+    private fun shelve(change: (Shelf) -> Shelf) = state.update { it.copy(shelf = change(it.shelf)) }
+
+    /** From the cable to the head unit's versions; keeps asking until the head unit answers. */
+    fun look() {
+        search?.cancel()
+        search = viewModelScope.launch {
+            val link = state.value.link
+            if (state.value.road == Road.Wifi) {
+                when (link) {
+                    Link.BluetoothOn -> return@launch show(Stage.BluetoothOn)
+                    Link.Refused -> return@launch show(Stage.NoWifi)
+                    Link.Blocked -> return@launch show(Stage.VpnInTheWay)
+                    is Link.Address -> if (!link.ip.startsWith(CAR_WIFI)) return@launch show(Stage.Joining)
+                    else -> return@launch show(Stage.Joining)
+                }
+            } else if (state.value.target.inCar) {
+                when (link) {
+                    Link.None -> return@launch show(Stage.NoCable)
+                    Link.Adapter -> return@launch show(Stage.NoNetwork)
+                    Link.Sharing -> return@launch show(Stage.Sharing)
+                    Link.Blocked -> return@launch show(Stage.VpnInTheWay)
+                    // Still the other road's, its own first report is on the way
+                    Link.Joining, Link.Refused, Link.BluetoothOn -> return@launch show(Stage.NoCable)
+                    is Link.Address -> if (!link.fitsCar) return@launch show(Stage.WrongAddress(link.ip))
+                }
+            }
+            if (state.value.stage != Stage.Silent) show(Stage.Searching)
+            while (true) {
+                when (val reply = headUnit.state(state.value.target)) {
+                    is Reply.Ok -> return@launch settle(reply.value)
+                    is Reply.Failed -> when (reply.trouble) {
+                        Trouble.Password -> return@launch show(Stage.NeedPassword)
+                        Trouble.Unsupported -> return@launch show(Stage.Failed(reply.detail, step = 0))
+                        else -> show(Stage.Silent)
+                    }
+                }
+                delay(ASK_AGAIN)
+            }
+        }
+    }
+
+    private suspend fun settle(car: Car) {
+        writeDown()
+        val chosen = car.slots[car.selected]
+        val pack = state.value.pack?.version
+        when {
+            car.staged != null && same(car.staged, pack) -> show(Stage.NeedsReboot())
+            chosen?.version == null || pack == null || !same(chosen.version, pack) -> show(Stage.Ready(car))
+            car.running == car.selected && chosen?.proven == true -> show(Stage.Done(car, fresh = false))
+            car.booted != null && car.booted != car.selected -> show(Stage.NeedsReboot())
+            else -> watch()
+        }
+    }
+
+    fun install() = work {
+        show(Stage.Installing(0, state.value.pack?.files ?: 0, ""))
+        val reply = headUnit.install(state.value.target) { done, total, file ->
+            show(Stage.Installing(done, total, file))
+        }
+        when (reply) {
+            is Reply.Ok -> {
+                state.update { it.copy(resume = false) }
+                show(Stage.NeedsReboot())
+            }
+            is Reply.Failed -> when (reply.trouble) {
+                Trouble.Dropped, Trouble.Unreachable -> {
+                    state.update { it.copy(resume = true) }
+                    show(Stage.Interrupted)
+                }
+                else -> show(Stage.Failed(reply.detail, step = 1))
+            }
+        }
+    }
+
+    fun reboot() = work {
+        show(Stage.Restarting(SystemClock.elapsedRealtime()))
+        val reply = headUnit.reboot(state.value.target)
+        // A link that drops here is the reboot itself
+        if (reply is Reply.Failed && reply.trouble != Trouble.Dropped) {
+            show(if (reply.trouble == Trouble.Unreachable) Stage.Silent else Stage.Failed(reply.detail, step = 2))
+        } else {
+            watch()
+        }
+    }
+
+    /** A start with nothing to install: it makes the way in over Wi-Fi work. */
+    fun restart() = work {
+        val since = SystemClock.elapsedRealtime()
+        show(Stage.Restarting(since))
+        val reply = headUnit.reboot(state.value.target)
+        if (reply is Reply.Failed && reply.trouble != Trouble.Dropped) {
+            return@work show(if (reply.trouble == Trouble.Unreachable) Stage.Silent else Stage.Failed(reply.detail, step = 2))
+        }
+        // The old boot still answers for a moment
+        withTimeoutOrNull(STILL_UP) { while (headUnit.state(state.value.target) is Reply.Ok) delay(ASK_AGAIN) }
+        while (true) {
+            // The port for Wi-Fi opens half a minute after iDrive's start
+            val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
+            if (car?.running != null && (car.entry.live || !car.entry.open)) return@work settle(car)
+            show(Stage.Restarting(since, slow = SystemClock.elapsedRealtime() - since > SLOW))
+            delay(ASK_AGAIN)
+        }
+    }
+
+    /** Until the head unit itself says how the new version did. */
+    private suspend fun watch() {
+        val since = SystemClock.elapsedRealtime()
+        val pack = state.value.pack?.version
+        var joins = 0
+        while (true) {
+            // Android gives up on a network that is not back in time
+            if (state.value.road == Road.Wifi && state.value.link == Link.Refused && joins++ < MOST_JOINS) joinAgain()
+            val waited = SystemClock.elapsedRealtime() - since
+            val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
+            val slot = car?.selected
+            when {
+                car == null || car.running == null ->
+                    show(Stage.Restarting(since, slow = waited > SLOW))
+                // Still the boot from before the install
+                car.staged != null -> {
+                    if (waited > STILL_UP) return show(Stage.NeedsReboot(refused = true))
+                    show(Stage.Restarting(since))
+                }
+                car.slots[slot]?.version.let { it == null || !same(it, pack) } ->
+                    return show(Stage.Failed(
+                        tr("Голова перезагрузилась, но новую версию не взяла. Работает ${car.current}.",
+                            "The head unit restarted but did not take the new version. It runs ${car.current}."), step = 2))
+                car.running == slot && car.slots[slot]?.proven == true -> {
+                    writeDown()
+                    return show(Stage.Done(car, fresh = true))
+                }
+                car.running == slot ->
+                    show(Stage.Restarting(since, proving = true, slow = waited > SLOW))
+                // The loader was told to start the new slot and runs the other one: the new version crashed
+                car.booted == slot ->
+                    return show(Stage.FellBack(car))
+                // The slot was chosen in iDrive, its reboot is still to come
+                waited > STILL_UP ->
+                    return show(Stage.NeedsReboot(refused = true))
+            }
+            delay(ASK_AGAIN)
+        }
+    }
+
+    /** Over the cable or, once it was switched on, over the car's Wi-Fi. */
+    fun travel(road: Road) {
+        if (working || road == state.value.road) return
+        search?.cancel()
+        state.update { it.copy(road = road, link = if (road == Road.Wifi) Link.Joining else Link.None) }
+        look()
+    }
+
+    fun joinAgain() = attempt.update { it + 1 }
+
+    fun openWifi() = turn {
+        when (val reply = headUnit.openWifi(state.value.target)) {
+            is Reply.Ok -> {
+                store.save(reply.value)
+                state.update { it.copy(access = reply.value) }
+                null
+            }
+            is Reply.Failed -> reply.detail.takeIf { reply.trouble == Trouble.Other } ?: tr("Не получилось: голова не отвечает",
+                "That did not work: the head unit does not answer")
+        }
+    }
+
+    fun closeWifi() = turn {
+        when (headUnit.closeWifi(state.value.target)) {
+            is Reply.Ok -> {
+                store.save(null)
+                state.update { it.copy(access = null) }
+                tr("Доступ по Wi-Fi выключен. Голова закроет его при следующем запуске.",
+                    "Access over Wi-Fi is off. The head unit closes it at its next start.")
+            }
+            is Reply.Failed -> tr("Не получилось: голова не отвечает",
+                "That did not work: the head unit does not answer")
+        }
+    }
+
+    /** change: what to tell the user, null when the page shows it by itself. */
+    private fun turn(change: suspend () -> String?) {
+        if (state.value.switching || working) return
+        viewModelScope.launch {
+            state.update { it.copy(switching = true) }
+            val text = change()
+            val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
+            state.update { ui ->
+                val stage = when (val stage = ui.stage) {
+                    is Stage.Ready -> car?.let { Stage.Ready(it) }
+                    is Stage.Done -> car?.let { stage.copy(car = it) }
+                    else -> null
+                }
+                ui.copy(switching = false, stage = stage ?: ui.stage, notice = text?.let { Notice(it) } ?: ui.notice)
+            }
+        }
+    }
+
+    /** Repeats while the page is open: the user tries things on the phone and in iDrive and watches the steps. */
+    fun examine(open: Boolean) {
+        examination?.cancel()
+        if (!open) return
+        examination = viewModelScope.launch {
+            state.update { it.copy(wireless = null, wirelessTrouble = null) }
+            withContext(Dispatchers.IO) { refreshCarServices(app) }
+            while (true) {
+                val facts = withContext(Dispatchers.IO) { phoneFacts(app) }
+                when (val reply = headUnit.wireless(state.value.target, facts)) {
+                    is Reply.Ok -> state.update { it.copy(wireless = reply.value, wirelessTrouble = null) }
+                    is Reply.Failed -> state.update { it.copy(wirelessTrouble = tr("Нет связи с головой.",
+                        "No connection to the head unit.")) }
+                }
+                delay(ASK_AGAIN)
+            }
+        }
+    }
+
+    /** Into the phone's record of the car. It must not hold up an update, so it runs beside it. */
+    private fun writeDown() = viewModelScope.launch {
+        val known = (headUnit.car(state.value.target) as? Reply.Ok)?.value ?: return@launch
+        val phone = JSONObject(phoneFacts(app))
+        val all = known + listOf("phone", "android_auto").mapNotNull { name ->
+            phone.optString(name).takeIf { it.isNotEmpty() && it != "null" }?.let { name to it }
+        }
+        keep(state.value.book.seen(all, System.currentTimeMillis()))
+    }
+
+    fun fillIn(own: Map<String, String>) {
+        viewModelScope.launch { keep(state.value.book.copy(own = own)) }
+    }
+
+    private suspend fun keep(book: CarBook) {
+        state.update { it.copy(book = book) }
+        withContext(Dispatchers.IO) { books.save(book) }
+    }
+
+    fun findLogs() {
+        viewModelScope.launch {
+            val logs = withContext(Dispatchers.IO) { savedLogs(app) }
+            state.update { it.copy(logs = logs) }
+        }
+    }
+
+    fun speak(chosen: Language) {
+        saveLanguage(app, chosen)
+        viewModelScope.launch { if (state.value.pack != null) headUnit.speak(chosen) }
+    }
+
+    fun saveLogs() {
+        if (state.value.savingLogs) return
+        viewModelScope.launch {
+            state.update { it.copy(savingLogs = true) }
+            val notice = when (val reply = headUnit.logs(state.value.target, app.cacheDir, phoneFacts(app))) {
+                is Reply.Ok -> try {
+                    val name = reply.value.name
+                    Notice(tr("Сохранено в Загрузки: $name", "Saved to Downloads: $name"), moveToDownloads(reply.value))
+                } catch (e: IOException) {
+                    Notice(tr("Логи не сохранились: ${e.message}", "The logs were not saved: ${e.message}"))
+                }
+                is Reply.Failed -> Notice(
+                    tr("Логи не сохранились: голова не отвечает",
+                        "The logs were not saved: the head unit does not answer"))
+            }
+            state.update { it.copy(savingLogs = false, notice = notice) }
+        }
+    }
+
+    fun noticeShown() = state.update { it.copy(notice = null) }
+
+    fun connectTo(target: Target) {
+        val access = state.value.access
+        if (state.value.road == Road.Wifi && access != null) {
+            val known = access.copy(user = target.user, password = target.password)
+            store.save(known)
+            state.update { it.copy(access = known) }
+        } else {
+            state.update { it.copy(cable = target) }
+        }
+        if (!working) look()
+    }
+
+    private fun show(stage: Stage) = state.update { it.copy(stage = stage) }
+
+    private fun work(block: suspend () -> Unit) {
+        // The build is being changed right now
+        if (state.value.shelf.fetching != null) return
+        // Waiting for a reboot may be replaced by another reboot, a transfer may not
+        if (working && state.value.stage !is Stage.Restarting) return
+        search?.cancel()
+        work?.cancel()
+        work = viewModelScope.launch { block() }
+    }
+
+    private suspend fun moveToDownloads(file: File): Uri = withContext(Dispatchers.IO) {
+        val values = ContentValues().apply {
+            put(MediaStore.Downloads.DISPLAY_NAME, file.name)
+            put(MediaStore.Downloads.MIME_TYPE, "application/zip")
+            put(MediaStore.Downloads.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+        }
+        val resolver = app.contentResolver
+        val target = resolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+            ?: throw IOException(tr("нет доступа к Загрузкам", "no access to Downloads"))
+        resolver.openOutputStream(target)?.use { out -> file.inputStream().use { it.copyTo(out) } }
+            ?: throw IOException(tr("файл не открылся", "the file did not open"))
+        file.delete()
+        target
+    }
+
+    private companion object {
+        const val LOG_LINES = 2_000
+        const val ASK_AGAIN = 4_000L
+        const val ASK_GITHUB_AGAIN = 3_600_000L
+        const val STILL_UP = 60_000L
+        const val MOST_JOINS = 5
+        const val SLOW = 6 * 60_000L
+    }
+}

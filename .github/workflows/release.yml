@@ -1,0 +1,65 @@
+name: Release
+
+# A tag names the release of the plug-in that goes into the app: v2026.12.25.161-f2580048. The next build of the app with
+# the same plug-in gets a number: v2026.12.25.161-f2580048-2.
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+concurrency: release-${{ github.ref_name }}
+
+permissions:
+  contents: read
+
+jobs:
+  version:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+    steps:
+      - id: tag
+        run: |
+          [[ $GITHUB_REF_NAME =~ ^v([0-9.]+-[0-9a-f]{8})(-[0-9]+)?$ ]] || { echo "::error::$GITHUB_REF_NAME names no release of the plug-in"; exit 1; }
+          echo "version=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+  build:
+    needs: version
+    uses: ./.github/workflows/build.yml
+    with:
+      version: ${{ needs.version.outputs.version }}
+      sign: true
+    secrets: inherit
+
+  publish:
+    needs: [version, build]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: apk
+          path: dist
+      - name: Publish
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.version.outputs.version }}
+        run: |
+          plugin=$(python3 tools/release.py info "$VERSION")
+          (cd dist && sha256sum nbt-update.apk nbt-update-termux.zip > SHA256SUMS.txt)
+          cat > notes.md <<X
+          NBT Update with plug-in [$VERSION]($(jq -r .page <<< "$plugin")) inside. What is new in the plug-in is on that page.
+
+          - \`nbt-update.apk\`: the app. It installs over the version you have.
+          - \`nbt-update-termux.zip\`: the same installer as a menu for Termux, if the app does not work on your phone.
+
+          For noncommercial use only, see [NOTICE.md](https://github.com/$GITHUB_REPOSITORY/blob/$GITHUB_REF_NAME/NOTICE.md).
+          X
+          options=()
+          if [ "$(jq -r .preview <<< "$plugin")" = true ]; then options=(--prerelease); fi
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "NBT Update, plug-in ${VERSION%-*}" --notes-file notes.md \
+            "${options[@]}" dist/nbt-update.apk dist/nbt-update-termux.zip dist/SHA256SUMS.txt
