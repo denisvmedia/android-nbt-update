@@ -79,6 +79,8 @@ data class Car(
     val ticked: Boolean = true,
     /** BMW's software version, "NBT_K15072A". Bug reports ask for it. */
     val software: String? = null,
+    /** An NBT EVO, which this app and the plug-in do not support. */
+    val evo: Boolean = false,
     val entry: Entry = Entry(),
 ) {
     val current get() = running?.let { slots[it]?.version }
@@ -125,6 +127,9 @@ data class Step(val id: String, val title: String, val status: StepStatus, val n
 /** How far Android Auto over Wi-Fi got, see wireless.py. stop: the step to look at, null when it runs. */
 data class Wireless(val steps: List<Step>, val stop: String?, val ssid: String?, val password: String?)
 
+/** What reading the car's coding found, see coding.py. verdict: feasible, signed, locked or unknown. */
+data class Coding(val verdict: String, val headline: String, val detail: String, val remoteHmi: String?, val report: String)
+
 data class Ui(
     val stage: Stage = Stage.Starting,
     val link: Link = Link.None,
@@ -148,6 +153,9 @@ data class Ui(
     val logs: List<SavedLogs> = emptyList(),
     val shelf: Shelf = Shelf(),
     val stick: StickState = StickState(),
+    /** The read of the car's coding, and whether one is running. */
+    val coding: Coding? = null,
+    val codingBusy: Boolean = false,
 ) {
     val target get() = access?.target?.takeIf { road == Road.Wifi } ?: cable
 

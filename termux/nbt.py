@@ -18,6 +18,7 @@ if (HERE / 'installer').is_dir():  # in the app the installer is a module next t
     sys.path.insert(0, str(HERE / 'installer'))
 import nbt_aa_installer as nbt  # noqa: E402
 import about  # noqa: E402
+import coding as codingmod  # noqa: E402
 import access  # noqa: E402
 import wireless as wifi  # noqa: E402
 from english import tr  # noqa: E402
@@ -93,7 +94,8 @@ def read_state(unit):
                             'staged': "cat '%s/slot/version'" % nbt.UPDATE_DIR,
                             'software': "cat '%s'" % about.SOFTWARE_FILE,
                             'bt': "ls '%s/bt'" % nbt.RT_DIR, 'usb': "ls '%s/usb'" % nbt.RT_DIR})
-    return {'software': about.software(more['software']), 'running': running, 'booted': info.get('selected'),
+    return {'software': about.software(more['software']), 'evo': about.is_evo(more['software']),
+            'running': running, 'booted': info.get('selected'),
             'selected': selected, 'slots': slots, 'flags': flags, 'access': access.state(access.look(unit)),
             'staged': more['staged'].strip() if more['request'].startswith('install ') else None,
             'ticked': any(name.endswith('.on') for name in (more['bt'] + '\n' + more['usb']).split())}
@@ -194,6 +196,21 @@ def close_wifi(args):
         unit.close()
 
 
+def coding(args):
+    src = codingmod.source()
+    host = args.host if args.host != nbt.DEFAULT_HOST else (codingmod.discover(src) or args.host)
+    unit = codingmod.Uds(host, src)
+    try:
+        found = codingmod.examine(unit)
+    finally:
+        unit.close()
+    verdict, headline, detail = codingmod.judge(found)
+    print(headline)
+    print(detail)
+    print()
+    print(codingmod.report_text(found, verdict))
+
+
 def logs(args):
     folder = Path.home() / 'storage' / 'downloads'
     target = (folder if folder.is_dir() else Path.home()) / time.strftime('nbt-logs-%Y%m%d-%H%M%S.zip')
@@ -205,10 +222,11 @@ def logs(args):
 
 
 ACTIONS = {'verify': verify, 'check': check, 'install': install, 'reboot': reboot, 'wireless': wireless, 'logs': logs,
-           'open-wifi': open_wifi, 'close-wifi': close_wifi}
+           'open-wifi': open_wifi, 'close-wifi': close_wifi, 'coding': coding}
 MENU = [('check', 'Проверить связь и версии (ничего не меняет)'), ('install', 'Установить новую версию'),
         ('reboot', 'Перезагрузить голову'), ('wireless', 'Проверить Android Auto по Wi-Fi (ничего не меняет)'),
-        ('logs', 'Сохранить логи в Загрузки'), ('open-wifi', 'Включить доступ по Wi-Fi, без кабеля')]
+        ('logs', 'Сохранить логи в Загрузки'), ('open-wifi', 'Включить доступ по Wi-Fi, без кабеля'),
+        ('coding', 'Прочитать кодировку машины (ничего не меняет)')]
 
 
 def perform(action, args):

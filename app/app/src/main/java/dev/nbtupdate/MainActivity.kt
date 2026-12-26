@@ -50,6 +50,7 @@ class MainActivity : ComponentActivity() {
             vpnSettings = { open(Intent(Settings.ACTION_VPN_SETTINGS)) },
             askGitHub = model::askGitHub, choose = model::choose, browse = { open(Intent(Intent.ACTION_VIEW, Uri.parse(it))) },
             watchDrives = model::watchDrives, writeStick = ::writeStick, setUncoded = model::setUncoded,
+            readCoding = model::readCoding,
             copy = ::copy, share = ::share, noticeShown = model::noticeShown,
         )
         setContent {

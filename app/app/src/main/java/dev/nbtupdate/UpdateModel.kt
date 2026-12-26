@@ -331,6 +331,20 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** Reads the car's coding over the cable. Read only; changes nothing in the car. */
+    fun readCoding() {
+        if (state.value.codingBusy) return
+        viewModelScope.launch {
+            state.update { it.copy(codingBusy = true) }
+            val coding = (headUnit.coding() as? Reply.Ok)?.value
+            state.update { ui ->
+                ui.copy(codingBusy = false, coding = coding,
+                    notice = if (coding == null) Notice(tr("Не удалось прочитать кодировку. Проверь кабель и зажигание.",
+                        "Could not read the coding. Check the cable and the ignition.")) else ui.notice)
+            }
+        }
+    }
+
     /** What is on the stick already was made for the other kind of car. */
     fun setUncoded(uncoded: Boolean) = stick { it.copy(uncoded = uncoded, written = false) }
 

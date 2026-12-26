@@ -103,6 +103,7 @@ class Actions(
     val watchDrives: (Boolean) -> Unit = {},
     val writeStick: () -> Unit = {},
     val setUncoded: (Boolean) -> Unit = {},
+    val readCoding: () -> Unit = {},
     val noticeShown: () -> Unit = {},
 )
 
@@ -497,6 +498,13 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
 
 @Composable
 private fun ReadyPage(ui: Ui, car: Car, actions: Actions, versions: () -> Unit) {
+    if (car.evo) {
+        Heading(tr("Это NBT EVO", "This is an NBT EVO"),
+            tr("Приложение и плагин рассчитаны на оригинальную NBT. На EVO ставить нельзя, нужен отдельный способ.",
+                "The app and the plug-in are for the original NBT. Do not install on an EVO; it needs a different method."))
+        Card { Software(car, actions.copy) }
+        return
+    }
     val next = when (car.running) { 'a' -> 'b'; 'b' -> 'a'; else -> car.selected }
     if (ui.resume) {
         Heading(tr("Можно повторить", "Ready to try again"),
@@ -634,7 +642,7 @@ private fun BottomActions(ui: Ui, actions: Actions, openWireless: () -> Unit) {
         Stage.VpnInTheWay -> (tr("Открыть настройки VPN", "Open VPN settings") to actions.vpnSettings) to null
         Stage.Silent -> if (ui.road == Road.Wifi) null to cable
         else wifi to (tr("Проверить сейчас", "Check now") to actions.look)
-        is Stage.Ready -> (install to actions.install) to wireless.takeIf { ui.road == Road.Cable }
+        is Stage.Ready -> if (stage.car.evo) null to logs else (install to actions.install) to wireless.takeIf { ui.road == Road.Cable }
         Stage.Interrupted -> (tr("Повторить", "Try again") to actions.install) to null
         is Stage.NeedsReboot -> (tr("Перезагрузить голову", "Restart the head unit") to actions.reboot) to null
         is Stage.Restarting -> (if (ui.link == Link.Refused) tr("Подключиться к Wi-Fi",

@@ -52,6 +52,7 @@ class HeadUnit(private val context: Context, private val onLine: (String) -> Uni
             staged = json.text("staged"),
             ticked = json.getBoolean("ticked"),
             software = json.text("software"),
+            evo = json.optBoolean("evo", false),
             entry = json.getJSONObject("access").let {
                 Entry(it.getBoolean("able"), it.getBoolean("open"), it.getBoolean("live"))
             },
@@ -74,6 +75,18 @@ class HeadUnit(private val context: Context, private val onLine: (String) -> Uni
     suspend fun openWifi(target: Target): Reply<WifiAccess> = call("open_wifi", target, sink(), read = WifiAccess::from)
 
     suspend fun closeWifi(target: Target): Reply<Unit> = call("close_wifi", target, sink()) {}
+
+    /** Reads the car's coding over the cable, read only. Needs no head unit login: it talks to the gateway. */
+    suspend fun coding(): Reply<Coding> = withContext(thread) {
+        val json = JSONObject(bridge.callAttr("coding_probe").toString())
+        if (json.getBoolean("ok")) {
+            Reply.Ok(Coding(json.getString("verdict"), json.getString("headline"), json.getString("detail"),
+                if (json.isNull("remote_hmi")) null else json.getString("remote_hmi"), json.getString("report")))
+        } else {
+            val trouble = Trouble.entries.first { it.name.equals(json.getString("kind"), ignoreCase = true) }
+            Reply.Failed(trouble, json.getString("detail"))
+        }
+    }
 
     /** The full name of the car's network and its password. */
     suspend fun network(target: Target): Reply<Pair<String, String>?> = call("network", target) { json ->
