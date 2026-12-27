@@ -2,9 +2,43 @@
 
 [Русская версия](README.ru.md)
 
-An Android app that installs and updates [NBT Android Auto](https://github.com/valinet/nbt-aacp), the plug-in that brings
-Android Auto and CarPlay to the original BMW NBT head unit. The plug-in's own installer needs a computer, this app does the
-same from a phone: over an ENET cable, or over the car's Wi-Fi once that is switched on.
+## FREE CarPlay and Android Auto on your BMW's original screen. No laptop. No ENET cable.
+
+[![Release](https://img.shields.io/github/v/release/denisvmedia/android-nbt-update?label=release)](../../releases/latest)
+![Price: FREE](https://img.shields.io/badge/price-FREE-brightgreen)
+![Laptop: not needed](https://img.shields.io/badge/laptop-not_needed-brightgreen)
+![ENET cable: not needed](https://img.shields.io/badge/ENET_cable-not_needed-brightgreen)
+
+Your BMW has the original NBT head unit? Then the phone in your pocket can put CarPlay and Android Auto on it. No new screen,
+no retrofit box, no subscription, nothing to pay.
+
+NBT Update is an Android app that installs [NBT Android Auto](https://github.com/valinet/nbt-aacp), the free plug-in by
+valinet, and keeps it up to date. The plug-in's own installer needs a computer. This app needs a phone.
+
+**[Download the app](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update.apk)**, or
+**[the experimental one](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update-experimental.apk)**
+for the first install without a cable. All versions are on the [releases page](../../releases).
+
+## Watch it work
+
+| [![Updated by phone: a BMW F10 gets a new version](https://img.youtube.com/vi/WJe_-pqjXvY/maxresdefault.jpg)](https://www.youtube.com/watch?v=WJe_-pqjXvY) | [![Tour of the app](https://img.youtube.com/vi/2UT9Ifrfl4c/maxresdefault.jpg)](https://www.youtube.com/watch?v=2UT9Ifrfl4c) |
+|---|---|
+| **[I updated my BMW F10 from my phone](https://www.youtube.com/watch?v=WJe_-pqjXvY)** (2:03). A real car, no laptop, 4 minutes 7 seconds from Install to Done. | **[The full app tour](https://www.youtube.com/watch?v=2UT9Ifrfl4c)** (2:35). Everything the app can do, screen by screen. |
+
+## Pick your way
+
+| | Laptop | ENET cable | App |
+|---|---|---|---|
+| **First install from a USB stick** | no | **no** | [`nbt-update-experimental.apk`](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update-experimental.apk) |
+| **Updates over the car's Wi-Fi** | no | **no**, once it is switched on | the one you installed with |
+| **Install or update over the cable** | no | yes | [`nbt-update.apk`](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update.apk) |
+
+After an install from the stick, the way in over Wi-Fi is ready. If you came in over the cable, you need it once more to
+[switch Wi-Fi on](docs/WIFI-UPDATE.md), and then it can stay in the drawer.
+
+**No cable, no SSH?** Take the USB stick: [here are the steps](docs/USB-STICK.md). At your own risk.
+
+**You have an iPhone?** CarPlay is in the plug-in too. Borrow an Android phone for the installation.
 
 ![The app](docs/screens.png)
 
@@ -24,15 +58,26 @@ right network.
 
 ## What you need
 
-- A BMW with an NBT head unit that the plug-in [works on](https://github.com/valinet/nbt-aacp#compatibility), with SSH
-  open on it. The first installation is described in the
-  [plug-in's guide](https://github.com/valinet/nbt-aacp#install).
+- A BMW with an original NBT head unit that the plug-in
+  [works on](https://github.com/valinet/nbt-aacp#compatibility). NBT EVO is a different unit, and the app refuses to install
+  on it.
 - An Android 10 or newer phone with an arm64 processor.
+- For wireless Android Auto and CarPlay, and for updates over Wi-Fi: a USB Wi-Fi stick that the
+  [plug-in supports](https://github.com/valinet/nbt-aacp/blob/main/docs/WIRELESS.md).
+
+For the way without a cable, add a USB stick with FAT32, up to 32 GB, that fits into the phone.
+
+For the way with the cable, add:
+
+- SSH open on the head unit, see the [plug-in's guide](https://github.com/valinet/nbt-aacp#install).
 - An ENET cable (OBD2 to Ethernet) and a USB-C to Ethernet adapter.
 - A phone that lets you set a static IP address for Ethernet. Samsung phones do. Some others do not, and then the cable
   does not work with them.
 
 ## Use
+
+These are the steps with the cable. The ones without it are in [Installing from a USB stick](docs/USB-STICK.md) and
+[Updating over Wi-Fi](docs/WIFI-UPDATE.md).
 
 1. Install `nbt-update.apk` from the [releases page](../../releases) and open it at home once. If it offers a new version,
    download it there.
@@ -59,9 +104,8 @@ If something goes wrong, the plug-in can also be switched off with a USB stick, 
 [documentation](https://github.com/valinet/nbt-aacp#install). Do not run `shutdown` on the head unit over SSH: it may hang
 until the battery is disconnected.
 
-**No plug-in in the car yet?** `nbt-update-experimental.apk` can put it there from a USB stick, without a laptop, a cable, or
-SSH. It also installs into a car without `REMOTE_HMI` in its coding, from the stick or over SSH. Nobody has tried either in a
-car yet, so read [how it works](docs/USB-STICK.md) first.
+**`REMOTE_HMI` is not in your car's coding?** `nbt-update-experimental.apk` can also install into such a car, from the stick or
+over SSH: [how it works](docs/USB-STICK.md#coding). At your own risk.
 
 **Without the app.** `nbt-update-termux.zip` holds the same functions as a menu for Termux or any computer with Python:
 unpack it, install `paramiko>=3.4,<4`, and run `nbt.py`. In Termux `setup.sh` does the preparation. The menu is in Russian.
@@ -95,8 +139,8 @@ the release together. The tag has the plug-in's version, and a number when only 
 `v2026.12.25.161-f2580048-2`. If nothing has changed, there is no new tag and no new release. If anything fails, nothing is
 published, and it stays like that every night until somebody has fixed the app or the test.
 
-A release has two apps. The stable one is `nbt-update.apk`. `nbt-update-experimental.apk` also has what nobody has tried in a
-car yet (`BuildConfig.EXPERIMENTAL`), and it installs next to the stable one.
+A release has two apps. The stable one is `nbt-update.apk`. `nbt-update-experimental.apk` also has the experimental
+features (`BuildConfig.EXPERIMENTAL`), and it installs next to the stable one.
 
 The release needs two secrets: `KEYSTORE_BASE64`, the key as a Base64 text, and `KEYSTORE_PASSWORD`.
 `certificate.sha256` is the fingerprint of the published key, and the release stops when the key is another one.
