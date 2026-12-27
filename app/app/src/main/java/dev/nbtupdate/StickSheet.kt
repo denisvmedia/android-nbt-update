@@ -60,22 +60,7 @@ fun StickSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Уста
             if (stick.drive == null) tr("Вставь флешку в телефон.", "Plug the stick into the phone.")
             else tr("Нашлась: ${stick.drive.name}. Откроется окно сохранения, имя файла не меняй.",
                 "Found: ${stick.drive.name}. Android asks where to save, keep the name of the file."))
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-            modifier = Modifier.fillMaxWidth()
-                .toggleable(stick.uncoded, enabled = !stick.writing, role = Role.Switch, onValueChange = actions.setUncoded)) {
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(tr("В машине не включён REMOTE_HMI", "REMOTE_HMI is not coded"), style = MaterialTheme.typography.titleSmall)
-                Quiet(tr("Часто он включён с завода. Не знаешь? Оставь выключенным. Если после установки долгое нажатие BACK " +
-                    "ничего не открывает, включи это и запиши флешку ещё раз.",
-                    "Many cars have it from the factory. Not sure? Leave this off. If holding BACK opens nothing after the " +
-                        "installation, switch this on and write the stick again."))
-            }
-            Switch(stick.uncoded, null, enabled = !stick.writing)
-        }
-        if (stick.uncoded) Hint(tr("Это обход авторов плагина, SRM. Проверен на эмуляторе, но мы не знаем ни одной некодированной машины, " +
-            "где он заработал. Если SSH открывали через HU Tool, он закроется.",
-            "This is SRM, the plug-in authors' way around the coding. It works in an emulator, but we know of no car without the " +
-                "coding where it has. If SSH was opened with HU Tool, this closes it."))
+        UncodedSwitch(ui, actions, tr("запиши флешку ещё раз", "write the stick again"))
         stick.trouble?.let { Hint(it) }
         if (stick.written) Hint(tr("Записано и проверено. Извлеки флешку через уведомление Android, потом вынимай.",
             "Written and checked. Eject the stick in Android's notification before you pull it out."))
@@ -109,6 +94,44 @@ fun StickSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Уста
     CodingCard(ui, actions)
     TextButton({ actions.browse(ISSUES) }, Modifier.fillMaxWidth().heightIn(min = 48.dp)) {
         Text(tr("Рассказать, что получилось", "Tell us how it went"))
+    }
+}
+
+/** For a head unit without REMOTE_HMI in its coding: SRM, the plug-in authors' way around it. again: what to repeat with it. */
+@Composable
+fun UncodedSwitch(ui: Ui, actions: Actions, again: String) {
+    val stick = ui.stick
+    val free = !stick.writing
+    Row(
+        Modifier.fillMaxWidth()
+            .toggleable(stick.uncoded, enabled = free, role = Role.Switch, onValueChange = actions.setUncoded),
+        horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(tr("В машине не включён REMOTE_HMI", "REMOTE_HMI is not coded"), style = MaterialTheme.typography.titleSmall)
+            Quiet(tr("Часто он включён с завода. Не знаешь? Оставь выключенным. Если после установки долгое нажатие BACK " +
+                "ничего не открывает, включи это и $again.",
+                "Many cars have it from the factory. Not sure? Leave this off. If holding BACK opens nothing after the " +
+                    "installation, switch this on and $again."))
+        }
+        Switch(stick.uncoded, null, enabled = free)
+    }
+    if (stick.uncoded) Hint(tr("Это обход авторов плагина, SRM. Проверен на эмуляторе, но мы не знаем ни одной некодированной машины, " +
+        "где он заработал. Если SSH открывали через HU Tool, порт 31 закроется.",
+        "This is SRM, the plug-in authors' way around the coding. It works in an emulator, but we know of no car without the " +
+            "coding where it has. If SSH was opened with HU Tool, port 31 closes."))
+}
+
+/** The same question for an installation over the cable. Only while no plug-in runs: a car that loads it is coded. */
+@Composable
+fun UncodedCard(ui: Ui, car: Car, actions: Actions) {
+    if (!BuildConfig.EXPERIMENTAL || car.running != null) return
+    Card {
+        UncodedSwitch(ui, actions, tr("поставь ещё раз", "install again"))
+        if (ui.stick.uncoded) Quiet(tr("Сначала приложение откроет другой вход: SSH самого плагина на порту 8000, со случайным " +
+            "паролем, который оно запомнит. После перезагрузки оно подключится через него, по кабелю или по Wi-Fi.",
+            "The app opens another way in first: the plug-in's own SSH on port 8000, with a random password that it remembers. " +
+                "After the restart it connects through that, over the cable or over Wi-Fi."))
     }
 }
 

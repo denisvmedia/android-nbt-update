@@ -34,14 +34,14 @@ class GalleryActivity : ComponentActivity() {
         read(intent)
         setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, scale)) {
-                val ui = pages[page % pages.size]
-                val sheet = sheets[page % pages.size] ?: Sheet.Wireless.takeIf { ui.wireless != null || ui.wirelessTrouble != null }
+                val (ui, shown) = pages[page % pages.size]
+                val sheet = shown ?: Sheet.Wireless.takeIf { ui.wireless != null || ui.wirelessTrouble != null }
                 AppTheme(night) { key(page) { UpdateScreen(ui, Actions(speak = { saveLanguage(this, it) }), sheet) } }
                 // test/screens.py takes the picture after this
-                val shown = "${language.code}-%02d".format(page)
-                LaunchedEffect(shown) {
+                val name = "${language.code}-%02d".format(page)
+                LaunchedEffect(name) {
                     repeat(3) { withFrameNanos {} }
-                    Log.i("Gallery", "shows $shown of ${pages.size}")
+                    Log.i("Gallery", "shows $name of ${pages.size}")
                 }
             }
         }
@@ -69,6 +69,7 @@ class GalleryActivity : ComponentActivity() {
         val before = Car('a', 'a', 'a', mapOf('a' to Slot(OLD, true), 'b' to Slot(null, false)), ticked = false,
             software = "NBT_K15072A")
         val after = Car('b', 'b', 'b', mapOf('a' to Slot(OLD, true), 'b' to Slot(NEW, true)), software = "NBT_K15072A")
+        val bare = Car(null, null, 'a', mapOf('a' to Slot(null, false), 'b' to Slot(null, false)), ticked = false, software = "NBT_K15072A")
         val inCar = Ui(link = Link.Address("169.254.250.250"), pack = Pack(NEW, 45), log = listOf("Пакет $NEW"))
         val access = WifiAccess("BMW 12345", "k3v9x2m7q4w8t5zd", "192.168.105.1", 8000, "admin", "h7rk2mzw9ptc4xga")
         val onAir = inCar.copy(road = Road.Wifi, access = access, link = Link.Address("192.168.105.11"))
@@ -90,7 +91,7 @@ class GalleryActivity : ComponentActivity() {
         val shelf = Shelf(
             listOf(NEXT, NEW, OLD).map { Release(it, it == NEXT, news, "https://example.org", "", 5_700_009, "") }, 1_798_300_000_000,
         )
-        val pages get() = listOf(
+        val pages: List<Pair<Ui, Sheet?>> get() = listOf(
             inCar.copy(stage = Stage.NoCable, link = Link.None),
             inCar.copy(stage = Stage.NoNetwork, link = Link.Adapter),
             inCar.copy(stage = Stage.WrongAddress("192.168.1.20"), link = Link.Address("192.168.1.20")),
@@ -121,7 +122,6 @@ class GalleryActivity : ComponentActivity() {
             inCar.copy(stage = Stage.Done(after, fresh = false), wireless = wireless(null, StepStatus.Ok, "", "")),
             inCar.copy(stage = Stage.Done(after, fresh = false), wirelessTrouble = tr("Нет связи с головой.",
                 "No connection to the head unit.")),
-            // From here on: without the cable
             inCar.copy(stage = Stage.NoCable, link = Link.None, access = access),
             inCar.copy(stage = Stage.Done(after.copy(entry = Entry(open = true)), fresh = true), access = access),
             inCar.copy(stage = Stage.Done(after.copy(entry = Entry(open = true, live = true)), fresh = false), access = access),
@@ -134,42 +134,44 @@ class GalleryActivity : ComponentActivity() {
             onAir.copy(stage = Stage.Installing(21, 48, "nbt_carplay")),
             onAir.copy(stage = Stage.Restarting(SystemClock.elapsedRealtime() - 47_000), link = Link.Refused),
             onAir.copy(stage = Stage.Done(after, fresh = true)),
-            inCar.copy(stage = Stage.NoCable, link = Link.None, access = access, book = book),
-            inCar.copy(stage = Stage.Done(after, fresh = false), access = access, settings = Settings(6, true)),
             inCar.copy(stage = Stage.NoCable, link = Link.None),
-            // From here on: other builds
             inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf),
             inCar.copy(stage = Stage.Done(after, fresh = false), shelf = shelf, book = book),
             inCar.copy(stage = Stage.Ready(before), shelf = shelf.copy(fetching = Fetching(NEXT, 0.4f))),
             inCar.copy(stage = Stage.Ready(after), pack = Pack(OLD, 45), shelf = shelf),
-            inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf, book = book),
-            inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf.copy(fetching = Fetching(NEXT, 0.4f))),
+        ).map { it to null } + listOf(
+            inCar.copy(stage = Stage.NoCable, link = Link.None, access = access, book = book) to Sheet.Car,
+            inCar.copy(stage = Stage.Done(after, fresh = false), access = access, settings = Settings(6, true)) to Sheet.Connection,
+            inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf, book = book) to Sheet.Versions,
+            inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf.copy(fetching = Fetching(NEXT, 0.4f))) to Sheet.Versions,
             inCar.copy(stage = Stage.NoCable, link = Link.None,
-                shelf = Shelf(trouble = tr("Список не обновился: нет интернета", "The list was not updated: no internet"))),
+                shelf = Shelf(trouble = tr("Список не обновился: нет интернета", "The list was not updated: no internet"))) to Sheet.Versions,
+            inCar.copy(stage = Stage.NoCable, link = Link.None) to Sheet.Car,
         ) + if (BuildConfig.EXPERIMENTAL) sticks else emptyList()
 
         /** Only in the experimental edition. */
-        private val sticks get() = listOf(
-            inCar.copy(stage = Stage.NoCable, link = Link.None),
-            inCar.copy(stage = Stage.NoCable, link = Link.None),
-            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"))),
-            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"), written = true, uncoded = true)),
+        private val sticks: List<Pair<Ui, Sheet?>> get() = listOf(
+            inCar.copy(stage = Stage.NoCable, link = Link.None) to null,
+            inCar.copy(stage = Stage.NoCable, link = Link.None) to Sheet.Stick,
+            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"))) to Sheet.Stick,
+            inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"), written = true, uncoded = true)) to Sheet.Stick,
             inCar.copy(stage = Stage.NoCable, link = Link.None, stick = StickState(Drive("1234-5678", "SanDisk"),
                 trouble = tr("Не получилось: флешка записала не то, что нужно. Попробуй другую",
-                    "That did not work: the stick did not keep what was written. Try another one"))),
-            onAir.copy(stage = Stage.Joining, link = Link.Joining, access = access.copy(ssid = "BMW ", named = false)),
+                    "That did not work: the stick did not keep what was written. Try another one"))) to Sheet.Stick,
+            onAir.copy(stage = Stage.Joining, link = Link.Joining, access = access.copy(ssid = "BMW ", named = false)) to null,
+            inCar.copy(stage = Stage.Ready(bare)) to null,
+            inCar.copy(stage = Stage.Ready(bare), stick = StickState(uncoded = true)) to null,
             inCar.copy(stage = Stage.NoCable, link = Link.None, coding = Coding("feasible",
                 tr("Эта голова не подписывает и не блокирует кодировку.", "This head unit does not sign or lock its coding."),
                 tr("Включить REMOTE_HMI с телефона выглядит возможным.", "Switching REMOTE_HMI from the phone looks possible."),
-                "01 02 00 04 00 06", "coding probe: feasible\n")),
+                "01 02 00 04 00 06", "coding probe: feasible\n")) to Sheet.Stick,
             inCar.copy(stage = Stage.NoCable, link = Link.None, coding = Coding("signed",
                 tr("Эта голова подписывает кодировку.", "This head unit signs its coding."),
                 tr("Нужен ключ из данных BMW. Поставь через SRM.", "Needs a key from BMW's data. Use the SRM option."),
-                null, "coding probe: signed\n")),
+                null, "coding probe: signed\n")) to Sheet.Stick,
+            inCar.copy(stage = Stage.NotLoaded(bare)) to null,
+            inCar.copy(stage = Stage.NotLoaded(bare), stick = StickState(uncoded = true)) to null,
         )
-        val sheets = mapOf(33 to Sheet.Car, 34 to Sheet.Connection, 35 to Sheet.Car, 40 to Sheet.Versions, 41 to Sheet.Versions,
-            42 to Sheet.Versions, 44 to Sheet.Stick, 45 to Sheet.Stick, 46 to Sheet.Stick, 47 to Sheet.Stick,
-            48 to Sheet.Stick, 49 to Sheet.Stick)
 
         fun wireless(stop: String?, status: StepStatus, note: String, advice: String): Wireless {
             val done = listOf("version" to tr("Версия плагина", "Plug-in version") to NEW,

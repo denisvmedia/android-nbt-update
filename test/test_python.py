@@ -18,6 +18,7 @@ import access
 import english
 import nbt
 import nbt_aa_installer as installer
+import uncoded
 import wireless
 
 
@@ -305,6 +306,46 @@ class Settings(unittest.TestCase):
         self.assertEqual(unit.files[bridge.SESSION_LOGS], '')
         self.act('set_logging', unit, False)
         self.assertNotIn(bridge.SESSION_LOGS, unit.files)
+
+
+class Uncoded(unittest.TestCase):
+    """The way in that is opened before SRM takes srm.cfg."""
+    HUTOOL = '<SRM-config><ToolSpec><Name>/../var/opt/sys/libsrm</Name></ToolSpec></SRM-config>'
+
+    def prepare(self, **parts):
+        unit = answering(dict(dict(config='', conf='', ap='', psk=''), **parts))
+        unit.files = {}
+
+        def put(data, target, mode):
+            unit.files[target.rpartition('/')[2]] = (data.decode(), mode)
+            unit.sent.append('PUT ' + target)
+
+        unit.put = put
+        login = uncoded.prepare(unit)
+        for command in unit.sent:
+            self.assertNotIn(login['password'], command)
+            if not command.startswith('PUT'):
+                self.assertIsNone(installer.refused(command), command)
+        return unit, login
+
+    def test_fresh_car(self):
+        unit, login = self.prepare(config=self.HUTOOL)
+        self.assertEqual((login['ssid'], login['named'], login['port'], login['user']), ('BMW ', False, 8000, 'admin'))
+        self.assertEqual(unit.files, {'remote.conf': ('password=%s\n' % login['password'], '600'),
+                                      'wifi.psk': (login['key'] + '\n', '600')})
+        changes = [command.split()[0] for command in unit.sent if command.startswith(('cp', 'PUT', 'touch'))]
+        self.assertEqual((changes[0], changes[-1]), ('cp', 'touch'), 'the port opens before its password is there')
+
+    def test_what_is_there_stays(self):
+        unit, login = self.prepare(conf='password=mine\n', ap='ssid BMW 12345\npassphrase abcdefgh12345678\n')
+        self.assertEqual((login['ssid'], login['named'], login['key'], login['password'], unit.files),
+                         ('BMW 12345', True, 'abcdefgh12345678', 'mine', {}))
+
+    def test_no_copy_of_our_own_config(self):
+        ours = '<Value>%s</Value>' % installer.SRM_GUARD
+        self.assertFalse([command for command in self.prepare(config=ours)[0].sent if command.startswith('cp')])
+        self.assertTrue(uncoded.used(answering({'config': ours})))
+        self.assertFalse(uncoded.used(answering({'config': self.HUTOOL})))
 
 
 class English(unittest.TestCase):
