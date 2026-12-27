@@ -66,6 +66,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
@@ -820,9 +821,11 @@ fun CopyRow(name: String, value: String, copy: (String) -> Unit) = Row(
         .clickable(onClickLabel = tr("Скопировать", "Copy")) { copy(value) }.heightIn(min = 48.dp),
     verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
 ) {
-    Text(name, Modifier.weight(1f), color = MaterialTheme.colorScheme.onSurfaceVariant,
+    // A long value goes on a second line, not the label
+    Text(name, softWrap = false, color = MaterialTheme.colorScheme.onSurfaceVariant,
         style = MaterialTheme.typography.bodyMedium)
-    Text(value, fontFamily = FontFamily.Monospace, style = MaterialTheme.typography.bodyLarge)
+    Text(value, Modifier.weight(1f), textAlign = TextAlign.End, fontFamily = FontFamily.Monospace,
+        style = MaterialTheme.typography.bodyLarge)
     Icon(painterResource(R.drawable.ic_copy), null, Modifier.size(18.dp),
         tint = MaterialTheme.colorScheme.onSurfaceVariant)
 }
