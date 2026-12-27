@@ -1,6 +1,7 @@
 # syntax=docker/dockerfile:1
 FROM ghcr.io/cirruslabs/android-sdk:36 AS build
-RUN curl -fsSL -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.14.3-bin.zip \
+# The server sometimes answers 403 for a moment, and a plain --retry gives up on that. The waits add up to a minute.
+RUN curl -fsSL --retry 6 --retry-all-errors -o /tmp/gradle.zip https://services.gradle.org/distributions/gradle-8.14.3-bin.zip \
     && unzip -q /tmp/gradle.zip -d /opt && rm /tmp/gradle.zip
 ARG VERSION=0
 ARG VERSION_CODE=1
