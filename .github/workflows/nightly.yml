@@ -73,7 +73,7 @@ jobs:
           ### Experimental
 
           **\`nbt-update-experimental.apk\`** can also put the plug-in into a car that does not have it yet, from a USB stick:
-          no laptop, no ENET cable, no SSH. **Nobody has tried that in a car yet.** Read
+          no laptop, no ENET cable, no SSH. **At your own risk.** Read
           [how it works and what can go wrong](https://github.com/$GITHUB_REPOSITORY/blob/$TAG/docs/USB-STICK.md) first, and
           please [tell us how it went](https://github.com/$GITHUB_REPOSITORY/issues). It is an app of its own and installs next
           to the normal one.

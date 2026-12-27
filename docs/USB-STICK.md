@@ -1,6 +1,6 @@
 # Installing from a USB stick (experimental)
 
-**Nobody has tried this app's stick in a car yet.** It works on our stand-in for the head unit, and the file is the one that the
+**At your own risk.** The stick works on our stand-in for the head unit, and the file is the one that the
 plug-in's own installer makes, with four settings added. That installer's stick has
 [worked in a car](https://github.com/valinet/nbt-aacp/discussions/303), but it is new too. If you try ours, please
 [tell us how it went](https://github.com/denisvmedia/android-nbt-update/issues), also when everything worked.
@@ -41,7 +41,7 @@ from a phone [left the screen blank](https://github.com/valinet/nbt-aacp/discuss
 You do not know what your car has? Install without changing anything. If holding **BACK** opens nothing two minutes after the
 restart, switch on **REMOTE_HMI is not coded** in the app, write the stick again, and repeat the steps. The plug-in then comes
 in through [SRM](https://github.com/valinet/nbt-aacp/blob/main/docs/SRM.md), its authors' way around the coding. They have
-tested that in an emulator. We know of no car without the coding where it has worked, so yours may be the first. If SSH was
+tested that in an emulator. At your own risk. If SSH was
 opened with HU Tool, SRM closes it, because both need the same file.
 
 ### The same over SSH
