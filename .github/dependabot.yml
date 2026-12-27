@@ -1,0 +1,16 @@
+version: 2
+updates:
+  # The workflows pin their actions by commit
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+  # The Python packages stay as they are: app/build.gradle says why
+  - package-ecosystem: gradle
+    directory: "/app"
+    schedule:
+      interval: weekly
+    groups:
+      gradle:
+        patterns:
+          - "*"
