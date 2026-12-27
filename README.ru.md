@@ -2,9 +2,45 @@
 
 [English](README.md)
 
-Приложение для Android, которое ставит и обновляет [NBT Android Auto](https://github.com/valinet/nbt-aacp): плагин, с
-которым на штатной голове BMW NBT работают Android Auto и CarPlay. Установщику самого плагина нужен компьютер, а здесь
-хватает телефона: по кабелю ENET или по Wi-Fi машины, если его один раз включить.
+## CarPlay и Android Auto на родном экране BMW. БЕСПЛАТНО. Без ноутбука. Без кабеля ENET.
+
+[![Release](https://img.shields.io/github/v/release/denisvmedia/android-nbt-update?label=release)](../../releases/latest)
+![Price: FREE](https://img.shields.io/badge/price-FREE-brightgreen)
+![Laptop: not needed](https://img.shields.io/badge/laptop-not_needed-brightgreen)
+![ENET cable: not needed](https://img.shields.io/badge/ENET_cable-not_needed-brightgreen)
+
+В твоей BMW стоит штатная голова NBT? Тогда CarPlay и Android Auto на неё поставит телефон, который у тебя в кармане. Ни нового
+экрана, ни коробочки-ретрофита, ни подписки, и платить не за что.
+
+NBT Update это приложение для Android. Оно ставит [NBT Android Auto](https://github.com/valinet/nbt-aacp), бесплатный плагин от
+valinet, и обновляет его. Установщику самого плагина нужен компьютер, а здесь хватает телефона.
+
+**[Скачать приложение](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update.apk)** или
+**[экспериментальное](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update-experimental.apk)**,
+если ставишь впервые и без кабеля. Все версии на [странице релизов](../../releases).
+
+## Смотри, как это работает
+
+| [![Обновление BMW F10 с телефона](https://img.youtube.com/vi/WJe_-pqjXvY/maxresdefault.jpg)](https://www.youtube.com/watch?v=WJe_-pqjXvY) | [![Обзор приложения](https://img.youtube.com/vi/2UT9Ifrfl4c/maxresdefault.jpg)](https://www.youtube.com/watch?v=2UT9Ifrfl4c) |
+|---|---|
+| **[Обновил свою BMW F10 с телефона](https://www.youtube.com/watch?v=WJe_-pqjXvY)** (2:03). Настоящая машина, без ноутбука, 4 минуты 7 секунд от «Установить» до «Готово». | **[Полный обзор приложения](https://www.youtube.com/watch?v=2UT9Ifrfl4c)** (2:35). Всё, что оно умеет, экран за экраном. |
+
+Титры в роликах на английском.
+
+## Выбери свой способ
+
+| | Ноутбук | Кабель ENET | Приложение |
+|---|---|---|---|
+| **Первая установка с USB-флешки** | нет | **нет** | [`nbt-update-experimental.apk`](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update-experimental.apk) |
+| **Обновление по Wi-Fi машины** | нет | **нет**, если доступ уже включён | то, которым ставил |
+| **Установка и обновление по кабелю** | нет | да | [`nbt-update.apk`](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update.apk) |
+
+После установки с флешки доступ по Wi-Fi уже готов. Если ставил по кабелю, он понадобится ещё раз, чтобы
+[включить Wi-Fi](docs/WIFI-UPDATE.md) (на английском), а потом его можно убрать в ящик.
+
+**Нет ни кабеля, ни SSH?** Ставь с флешки: [вот шаги](docs/USB-STICK.md) (на английском). На свой риск.
+
+**У тебя айфон?** CarPlay в плагине тоже есть. Одолжи телефон с Android на время установки.
 
 ![Приложение](docs/screens.png)
 
@@ -24,14 +60,25 @@
 
 ## Что нужно
 
-- BMW с головой NBT, на которой плагин [работает](https://github.com/valinet/nbt-aacp#compatibility), с открытым SSH.
-  Первая установка описана в [инструкции плагина](https://github.com/valinet/nbt-aacp#install).
+- BMW со штатной головой NBT, на которой плагин [работает](https://github.com/valinet/nbt-aacp#compatibility). NBT EVO это
+  другая голова, на неё приложение ставить откажется.
 - Телефон с Android 10 или новее и процессором arm64.
+- Для беспроводных Android Auto и CarPlay и для обновлений по Wi-Fi: USB-свисток Wi-Fi, который
+  [поддерживает плагин](https://github.com/valinet/nbt-aacp/blob/main/docs/WIRELESS.md).
+
+Для способа без кабеля ещё нужна USB-флешка с FAT32, до 32 ГБ, которая подключается к телефону.
+
+Для способа с кабелем ещё нужны:
+
+- Открытый SSH на голове, см. [инструкцию плагина](https://github.com/valinet/nbt-aacp#install).
 - Кабель ENET (OBD2 → Ethernet) и адаптер USB-C → Ethernet.
 - Статический IP для Ethernet в настройках телефона. У Samsung он есть. На некоторых телефонах его нет, с ними кабель не
   заработает.
 
 ## Как пользоваться
+
+Здесь шаги с кабелем. Без него: [установка с флешки](docs/USB-STICK.md) и [обновление по Wi-Fi](docs/WIFI-UPDATE.md), обе
+инструкции на английском.
 
 1. Поставь `nbt-update.apk` со [страницы релизов](../../releases) и один раз открой дома. Если приложение предлагает новую
    версию, скачай её там же.
@@ -57,8 +104,8 @@
 Если что-то пошло не так, плагин можно отключить флешкой, см. [его документацию](https://github.com/valinet/nbt-aacp#install).
 Не выполняй на голове по SSH `shutdown`: она может зависнуть до сброса клеммы.
 
-**Плагина в машине ещё нет?** `nbt-update-experimental.apk` может поставить его с USB-флешки: без ноутбука, кабеля и SSH. Он же
-ставит плагин в машину, где не закодирован `REMOTE_HMI`: с флешки или по SSH. В машине это ещё никто не пробовал, поэтому сначала прочитай, [как это работает](docs/USB-STICK.md) (на английском).
+**В машине не закодирован `REMOTE_HMI`?** `nbt-update-experimental.apk` может поставить плагин и в такую: с флешки или по SSH:
+[как это работает](docs/USB-STICK.md#coding) (на английском). На свой риск.
 
 **Без приложения.** В `nbt-update-termux.zip` те же функции в виде меню для Termux или любого компьютера с Python: распакуй,
 поставь `paramiko>=3.4,<4` и запусти `nbt.py`. В Termux всё подготовит `setup.sh`.
