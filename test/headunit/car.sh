@@ -1,6 +1,7 @@
 #!/bin/bash
 # Back to a car before the update: build 150 runs in slot a, 126 is in slot b, one phone is ticked.
 # car.sh bare: a car that never had the plug-in. car.sh uncoded: the same, and without REMOTE_HMI in its coding.
+# car.sh uncoded hutool: and SSH on port 31 was opened with HU Tool, which needs srm.cfg for that.
 . /headunit/paths.sh
 rm -rf "${RT:?}" "${UPDATE:?}" "${PLUGIN:?}" "${STATE:?}" "${NATIVE:?}" /fs/ram3/nbt-cluster.log /fs/ram3/nbt-aa-state
 mkdir -p "$NATIVE" "$STATE"
@@ -10,6 +11,11 @@ echo "${TIMES:-3 2 4}" > "$STATE/times"
 touch "$STATE/wifi"
 rm -f "$INFO" /var/opt/sys/srm.cfg /var/opt/sys/libnbt_aa_guard.so
 [ "$1" = uncoded ] && touch "$STATE/uncoded"
+if [ "$2" = hutool ]; then
+  touch "$STATE/hutool"
+  mkdir -p /var/opt/sys
+  echo '<SRM-config><ToolSpec><Name>/../var/opt/sys/libsrm</Name></ToolSpec></SRM-config>' > /var/opt/sys/srm.cfg
+fi
 [ -n "$1" ] && exit 0
 mkdir -p "$RT/slot-a" "$RT/slot-b" "$RT/bt" "$RT/usb" "$PLUGIN"
 for slot in a b; do

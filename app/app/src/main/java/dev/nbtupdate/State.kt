@@ -81,6 +81,8 @@ data class Car(
     val software: String? = null,
     /** An NBT EVO, which this app and the plug-in do not support. */
     val evo: Boolean = false,
+    /** The plug-in comes in through SRM instead of the coding, see uncoded.py. */
+    val srm: Boolean = false,
     val entry: Entry = Entry(),
 ) {
     val current get() = running?.let { slots[it]?.version }
@@ -108,6 +110,9 @@ sealed interface Stage {
 
     /** Handed over. refused: a reboot was asked for and did not happen. */
     data class NeedsReboot(val refused: Boolean = false) : Stage
+
+    /** Handed over and restarted, but no plug-in runs: most likely the head unit is not coded. */
+    data class NotLoaded(val car: Car) : Stage
 
     /** proving: the new version runs, its 2 minutes are not over yet. */
     data class Restarting(val since: Long, val proving: Boolean = false, val slow: Boolean = false) : Stage

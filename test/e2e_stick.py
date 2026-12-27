@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""The experimental app's USB stick, from the phone to a head unit that never had the plug-in.
+"""The experimental app and a head unit that never had the plug-in: from a USB stick, and over the cable without coding.
 
 EDITION=experimental test/e2e_stick.py ARCHIVE APK FOLDER    as e2e.py, FOLDER gets the pictures
 
 The emulator gets a virtual removable drive in place of a stick, so it has to let adb be root. The file that the app wrote is
-taken from there and given to the stand-in for the head unit.
+taken from there and given to the stand-in for the head unit. Its port 8000 has to be 8000 here too.
 """
 import io
 import json
@@ -18,7 +18,7 @@ ARCHIVE, APK, FOLDER = map(Path, sys.argv[1:4])
 os.environ['ARCHIVE'] = str(ARCHIVE)
 
 from phone import PACKAGE, Phone  # noqa: E402
-from support import HOST, PACK, WIFI_PORT, bridge, give, headunit  # noqa: E402
+from support import HOST, PACK, PORT, WIFI_PORT, bridge, give, headunit  # noqa: E402
 
 NAME = 'UPD12345.BIN'
 
@@ -111,6 +111,26 @@ def main():
         phone.shell('input keyevent KEYCODE_BACK')
         phone.wait('Connect over Wi-Fi')
         step('ready')
+
+        # Over the cable into a car that is not coded and whose port 31 is from HU Tool. That port is gone after the
+        # restart, and the app has to find the other one by itself.
+        headunit('/headunit/car.sh uncoded hutool')
+        phone.open('MainActivity')
+        phone.tap('Connection settings')
+        phone.wait('Head unit address')
+        phone.fill(['10.0.2.2', PORT])
+        phone.tap('Connect', whole=True)
+        phone.wait('Ready to update')
+        phone.tap('REMOTE_HMI is not coded')
+        phone.wait('This is SRM')
+        step('cable-uncoded')
+        phone.tap('Install', whole=True)
+        phone.wait('Now restart the head unit', seconds=300)
+        phone.tap('Restart the head unit')
+        phone.wait('Done', seconds=180)
+        step('cable-done')
+        assert not json.loads(bridge.state(HOST, PORT, 'root', ''))['ok'], 'port 31 should be closed'
+        assert headunit('sed -n "s/^running=//p" "$INFO"').strip() == 'a'
         phone.no_crash()
     except BaseException:
         phone.picture(FOLDER / 'failed.png')

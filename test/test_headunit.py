@@ -264,6 +264,29 @@ class HeadUnit(unittest.TestCase):
                 self.assertFalse(state(login)['ok'])
         self.assertEqual(state(login)['slots']['a']['version'], PACK['version'])
 
+    def test_install_without_coding(self):
+        """Over SSH into a car without REMOTE_HMI whose port 31 is from HU Tool. SRM takes that port away, so the way in
+        that the app gets has to work after the restart, and the next update has to go through SRM by itself."""
+        headunit('/headunit/car.sh uncoded hutool')
+        before = headunit('cat /var/opt/sys/srm.cfg')
+        sink = Sink()
+        answer = json.loads(bridge.install(*LOGIN, sink, True))
+        self.assertTrue(answer['ok'], answer)
+        total = bridge.transfers(True)
+        self.assertEqual([step[:2] for step in sink.steps], [(done, total) for done in range(total)])
+        self.assertEqual(headunit('cat "$RT/srm.cfg.before"'), before)
+        self.assertNotIn(answer['access']['password'], '\n'.join(sink.lines))
+        login = (HOST, WIFI_PORT, answer['access']['user'], answer['access']['password'])
+        self.reboot_cycle()
+        self.wait(lambda: state(login)['ok'], 'port %d' % WIFI_PORT)
+        now = state(login)
+        self.assertEqual((now['running'], now['slots']['a']), ('a', {'version': PACK['version'], 'proven': True}))
+        self.assertFalse(state()['ok'], 'port 31 should be closed')
+
+        sink = Sink()
+        self.assertTrue(json.loads(bridge.install(*login, sink))['ok'])
+        self.assertIn('srm.cfg', files('$UPDATE/sys'))
+
     def test_stick_pulled_out_early(self):
         headunit('/headunit/car.sh bare')
         data, login, _ = self.stick()
