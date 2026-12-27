@@ -63,7 +63,7 @@ android {
 kotlin { jvmToolchain(21) }
 
 dependencies {
-    implementation platform('androidx.compose:compose-bom:2025.10.01')
+    implementation platform('androidx.compose:compose-bom:2026.12.00')
     implementation 'androidx.activity:activity-compose:1.11.0'
     implementation 'androidx.compose.foundation:foundation'
     implementation 'androidx.compose.material3:material3'
@@ -71,7 +71,7 @@ dependencies {
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.9.4'
     implementation 'androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4'
     testImplementation 'junit:junit:4.13.2'
-    testImplementation 'org.json:json:20250517'
+    testImplementation 'org.json:json:20261213'
 }
 
 chaquopy {
