@@ -199,6 +199,7 @@ private fun Ui.wire(): Wire {
         Stage.Silent -> if (reached) Wire.Reaching else Wire.Off
         is Stage.Installing -> Wire.Sending
         Stage.Interrupted -> Wire.Broken
+        is Stage.NotLoaded -> Wire.Linked
         is Stage.Restarting -> if (!reached) Wire.Off else if (stage.proving) Wire.Linked else Wire.Reaching
         Stage.NeedPassword, is Stage.Ready, is Stage.NeedsReboot, is Stage.Done, is Stage.FellBack, is Stage.Failed ->
             if (reached && pack != null) Wire.Linked else Wire.Off
@@ -207,13 +208,13 @@ private fun Ui.wire(): Wire {
 
 private fun Ui.step() = when (stage) {
     is Stage.Ready, is Stage.Installing, Stage.Interrupted -> 1
-    is Stage.NeedsReboot, is Stage.Restarting, is Stage.FellBack -> 2
+    is Stage.NeedsReboot, is Stage.Restarting, is Stage.FellBack, is Stage.NotLoaded -> 2
     is Stage.Done -> 3
     is Stage.Failed -> stage.step
     else -> 0
 }
 
-private fun Ui.stopped() = stage is Stage.Failed || stage is Stage.FellBack || stage == Stage.Interrupted
+private fun Ui.stopped() = stage is Stage.Failed || stage is Stage.FellBack || stage is Stage.NotLoaded || stage == Stage.Interrupted
 
 private fun Ui.phoneCaption() = when (val link = link) {
     is Link.Address -> link.ip
@@ -477,6 +478,25 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
 
         is Stage.Done -> DonePage(ui, stage, actions, versions)
 
+        is Stage.NotLoaded -> {
+            Heading(tr("Плагин не запустился", "The plug-in did not start"),
+                tr("Файлы на голове, но iDrive их не загрузил. Машина работает как раньше.",
+                    "The files are on the head unit, but iDrive has not loaded them. The car works as before."))
+            Card {
+                Bullet(tr("Закрой машину на 10 минут, включи зажигание и подожди 3 минуты: только так голова выключается совсем.",
+                    "Lock the car for 10 minutes, turn the ignition on, and wait 3 minutes: only then is the head unit really off."))
+                Bullet(if (stage.car.srm) tr("Обход кодирования уже включён, и он не помог. Сохрани логи и расскажи об этом.",
+                    "The way around the coding is on already and did not help. Save the logs and tell us about it.")
+                    else tr("Не помогло? Скорее всего, в машине не включён REMOTE_HMI.",
+                        "No luck? Most likely REMOTE_HMI is not coded in this car."))
+            }
+            if (!stage.car.srm) {
+                if (BuildConfig.EXPERIMENTAL) UncodedCard(ui, stage.car, actions)
+                else Quiet(tr("Включи его через E-Sys или BimmerCode. Поставить без кодирования может экспериментальная версия приложения.",
+                    "Switch it on with E-Sys or BimmerCode. The experimental edition of this app can install without it."))
+            }
+        }
+
         is Stage.FellBack -> {
             Heading(tr("Голова вернулась к прежней версии", "The head unit went back to the old version"),
                 tr("Новая не проработала 2 минуты. Машина работает как раньше.",
@@ -543,6 +563,7 @@ private fun ReadyPage(ui: Ui, car: Car, actions: Actions, versions: () -> Unit) 
     }
     // Which build it is stands right above
     PackCard(ui, versions, onlyNews = true)
+    UncodedCard(ui, car, actions)
     Card {
         car.running?.let { Bullet(tr("Прежняя версия останется в слоте ${it.uppercase()}, к ней можно вернуться.",
             "The old version stays in slot ${it.uppercase()}, and you can go back to it.")) }
@@ -666,6 +687,9 @@ private fun BottomActions(ui: Ui, actions: Actions, openWireless: () -> Unit) {
             "Join the Wi-Fi") to actions.joinAgain else null) to (if (stage.slow) tr("Перезагрузить ещё раз",
                 "Restart again") to actions.reboot else null)
         is Stage.Done -> if (ui.road == Road.Cable) wireless to logs else logs to null
+        is Stage.NotLoaded -> if (BuildConfig.EXPERIMENTAL && ui.stick.uncoded && !stage.car.srm)
+            (tr("Поставить без кодирования", "Install without coding") to actions.install) to logs
+        else logs to (tr("Проверить ещё раз", "Check again") to actions.look)
         is Stage.FellBack -> logs to (tr("Установить ещё раз", "Install again") to actions.install)
         is Stage.Failed -> if (ui.pack == null) null to null else (
             tr("Проверить ещё раз", "Check again") to actions.look) to logs

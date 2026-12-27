@@ -20,14 +20,14 @@ import english
 from english import tr
 
 # The installer and the modules on top of it. They keep the installer they were imported with, so they are loaded together.
-MODULES = ('nbt_aa_installer', 'wireless', 'about', 'access', 'stick', 'nbt')
-installer = wifi = about = access = stick = nbt = None
+MODULES = ('nbt_aa_installer', 'wireless', 'about', 'access', 'stick', 'uncoded', 'nbt')
+installer = wifi = about = access = stick = uncoded = nbt = None
 
 # What these modules need from the installer. A release that lacks any of it needs a newer app.
 NAMES = ('InstallError', 'DEFAULT_HOST', 'NATIVE_DIR', 'READS', 'RT_DIR', 'SLOT_INFO', 'SLOT_MARK', 'SLOT_PROVEN',
-         'UPDATE_DIR', 'SLOT_FILE', 'paramiko')
-CALLS = {'load_manifest': '()', 'staged_entries': '(manifest, slot)', 'bootstrap_entries': '(manifest)',
-         'slot_state': '(unit)', 'listing': '(unit, folder)', 'install': '(unit, log)', 'save_logs': '(unit, log, target)',
+         'UPDATE_DIR', 'SLOT_FILE', 'SRM_CFG', 'SRM_GUARD', 'paramiko')
+CALLS = {'load_manifest': '()', 'staged_entries': '(manifest, slot, srm)', 'bootstrap_entries': '(manifest, srm)',
+         'slot_state': '(unit)', 'listing': '(unit, folder)', 'install': '(unit, log, srm=)', 'save_logs': '(unit, log, target)',
          'reboot': '(unit, log, host=)', 'uninstall': '(unit, log)', 'Nbt': '(host, port, user, password=, log=)'}
 # Only for the USB stick, an update works without them
 STICK_NAMES = ('USB_BIN',)
@@ -96,10 +96,11 @@ def session(work, host, port, user, password, emit):
                 unit.close()
 
 
-def transfers():
-    """How many files an install writes: the package, then the loader and its manifest once more in their own place."""
+def transfers(srm=False):
+    """How many files an install writes: the package, then the loader and its manifest once more in their own place, or
+    with SRM the guard and its config."""
     manifest = installer.load_manifest()
-    return len(installer.staged_entries(manifest, 'auto')) + len(installer.bootstrap_entries(manifest))
+    return len(installer.staged_entries(manifest, 'auto', srm)) + len(installer.bootstrap_entries(manifest, srm))
 
 
 def lacks(module, names=NAMES, calls=CALLS):
@@ -134,9 +135,10 @@ def load(home):
 def prepare(archive, folder):
     """Unpack a release, check it, and work with it from now on. If it is no good, the one before stays in use.
     Its version and the number of files to write."""
-    global installer, wifi, about, access, stick, nbt
+    global installer, wifi, about, access, stick, uncoded, nbt
     home = Path(folder) / Path(archive).stem
-    before = {name: sys.modules.get(name) for name in MODULES}, (installer, wifi, about, access, stick, nbt)
+    before = {name: sys.modules.get(name) for name in MODULES}, (installer, wifi, about, access, stick,
+                                                                    uncoded, nbt)
     try:
         shutil.rmtree(home, ignore_errors=True)
         with zipfile.ZipFile(archive) as release:
@@ -145,14 +147,14 @@ def prepare(archive, folder):
         if not found:
             raise ValueError(tr('В архиве нет установщика.'))
         loaded = load(found.parent)
-        installer, wifi, about, access, stick, nbt = (loaded[name] for name in MODULES)
+        installer, wifi, about, access, stick, uncoded, nbt = (loaded[name] for name in MODULES)
         answer = {'version': installer.load_manifest()['version'], 'files': transfers()}
     except Exception:
         for name, module in before[0].items():
             sys.modules.pop(name, None)
             if module:
                 sys.modules[name] = module
-        installer, wifi, about, access, stick, nbt = before[1]
+        installer, wifi, about, access, stick, uncoded, nbt = before[1]
         shutil.rmtree(home, ignore_errors=True)
         raise
     for other in home.parent.iterdir():
@@ -170,8 +172,10 @@ def state(host, port, user, password):
     return session(nbt.read_state, host, port, user, password, lambda line: None)
 
 
-def install(host, port, user, password, sink):
-    total = transfers()
+def install(host, port, user, password, sink, without_coding=False):
+    """without_coding: the first installation into a head unit that has no REMOTE_HMI. The answer then has a way in that
+    is still there after the restart. Later updates find out by themselves that they have to go through SRM."""
+    total = transfers(without_coding)
     done = 0
 
     def emit(line):
@@ -181,7 +185,12 @@ def install(host, port, user, password, sink):
             done += 1
         sink.line(line)
 
-    return session(nbt.update, host, port, user, password, emit)
+    def work(unit):
+        login = uncoded.prepare(unit) if without_coding else None
+        nbt.update(unit, without_coding or uncoded.used(unit))
+        return {'access': login}
+
+    return session(work, host, port, user, password, emit)
 
 
 def reboot(host, port, user, password, sink):

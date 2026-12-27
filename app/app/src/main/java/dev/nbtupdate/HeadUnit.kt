@@ -53,14 +53,19 @@ class HeadUnit(private val context: Context, private val onLine: (String) -> Uni
             ticked = json.getBoolean("ticked"),
             software = json.text("software"),
             evo = json.optBoolean("evo", false),
+            srm = json.optBoolean("srm", false),
             entry = json.getJSONObject("access").let {
                 Entry(it.getBoolean("able"), it.getBoolean("open"), it.getBoolean("live"))
             },
         )
     }
 
-    suspend fun install(target: Target, onProgress: (Int, Int, String) -> Unit): Reply<Unit> =
-        call("install", target, Sink(onLine, onProgress)) {}
+    /** withoutCoding: into a head unit that has no REMOTE_HMI. The answer is then the way in after the restart. */
+    suspend fun install(
+        target: Target, withoutCoding: Boolean, onProgress: (Int, Int, String) -> Unit,
+    ): Reply<WifiAccess?> = call("install", target, Sink(onLine, onProgress), withoutCoding) { json ->
+        json.optJSONObject("access")?.let(WifiAccess::from)
+    }
 
     suspend fun reboot(target: Target): Reply<Unit> = call("reboot", target, sink()) {}
 

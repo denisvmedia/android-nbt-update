@@ -5,7 +5,7 @@ set -e
 chmod +x /headunit/*.sh /headunit/bin/*
 # The stock root password, published in the plug-in's docs/SSH-ACCESS-SERIAL.md
 echo 'root:ts&SK412' | chpasswd
-mkdir -p /run/sshd /etc/dropbear /opt/mm/bin /opt/mm/lib/cinemo /opt/sys/lib /opt/sys/etc /var/dump \
+mkdir -p /var/opt/sys /run/sshd /etc/dropbear /opt/mm/bin /opt/mm/lib/cinemo /opt/sys/lib /opt/sys/etc /var/dump \
     /var/opt/hmi/data/rw/Plugins /fs/ram3/nbt-aa-slot "$NATIVE" "$STATE"
 printf '#!/bin/sh\n' > /opt/mm/bin/NmeCmdLine && chmod +x /opt/mm/bin/NmeCmdLine
 touch /opt/mm/lib/cinemo/cinemo_classes.xml /opt/sys/lib/libsys_dsi_colibry.so.3

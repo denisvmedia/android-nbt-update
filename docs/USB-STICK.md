@@ -44,6 +44,23 @@ in through [SRM](https://github.com/valinet/nbt-aacp/blob/main/docs/SRM.md), its
 tested that in an emulator. We know of no car without the coding where it has worked, so yours may be the first. If SSH was
 opened with HU Tool, SRM closes it, because both need the same file.
 
+### The same over SSH
+
+If SSH is open but the car is not coded, you do not need the stick. Connect over the cable, switch on **REMOTE_HMI is not
+coded** on the page with the versions, and tap **Install**. If you have installed the normal way and the plug-in did not start,
+the app says so after a few minutes and offers the same switch.
+
+SRM takes over `/var/opt/sys/srm.cfg`. HU Tool opens SSH on port 31 with that same file, so **port 31 is closed after the
+restart**. The app prepares for that before it installs anything:
+
+- It switches on the plug-in's own SSH on port 8000, with a random password that it remembers. After the restart it uses that,
+  over the cable or over Wi-Fi.
+- It keeps a copy of the old file on the head unit, `/var/opt/hmi/data/rw/NbtAndroidAutoRT/srm.cfg.before`. To get port 31
+  back, remove the plug-in's file and put the copy in its place. The copy is deleted when you remove the plug-in.
+
+Do not restart the head unit when the transfer breaks off, tap **Try again** first. If port 8000 does not come up after the
+restart and port 31 is gone, the USB stick is the way back in: it needs no SSH.
+
 ## What is different from the plug-in's own USB update
 
 The installer of the release builds the file, unchanged. The app adds four settings to it, so that the phone can get in

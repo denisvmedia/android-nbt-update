@@ -42,6 +42,12 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
     private var examination: Job? = null
     private var drives: Job? = null
 
+    /** No plug-in runs in this car yet. Only then there is a question whether it is coded. */
+    private var bare = false
+
+    /** This app has restarted the head unit since the last transfer. */
+    private var restarted = false
+
     /** An install or a reboot. While it runs, a change of the link must not restart the search. */
     private var work: Job? = null
     private val working get() = work?.isActive == true
@@ -153,7 +159,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
             }
             if (state.value.stage != Stage.Silent) show(Stage.Searching)
             while (true) {
-                when (val reply = headUnit.state(state.value.target)) {
+                when (val reply = ask()) {
                     is Reply.Ok -> return@launch settle(reply.value)
                     is Reply.Failed -> when (reply.trouble) {
                         Trouble.Password -> return@launch show(Stage.NeedPassword)
@@ -166,12 +172,29 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         }
     }
 
+    /** What the head unit says. Over the cable it may only answer on the plug-in's own port: an installation without
+     *  coding closes port 31 when HU Tool has opened it. */
+    private suspend fun ask(): Reply<Car> {
+        val now = state.value
+        val reply = headUnit.state(now.target)
+        val silent = reply is Reply.Failed && (reply.trouble == Trouble.Unreachable || reply.trouble == Trouble.Dropped)
+        if (!silent || now.road != Road.Cable || now.access == null) return reply
+        val other = now.access.target.copy(host = now.cable.host)
+        if (other == now.cable) return reply
+        val second = headUnit.state(other)
+        if (second is Reply.Ok) state.update { it.copy(cable = other) }
+        return if (second is Reply.Ok) second else reply
+    }
+
     private suspend fun settle(car: Car) {
+        bare = car.running == null
         writeDown()
         learnName()
         val chosen = car.slots[car.selected]
         val pack = state.value.pack?.version
         when {
+            // It was restarted before, or somebody would not look again
+            car.staged != null && same(car.staged, pack) && bare && restarted -> show(Stage.NotLoaded(car))
             car.staged != null && same(car.staged, pack) -> show(Stage.NeedsReboot())
             chosen?.version == null || pack == null || !same(chosen.version, pack) -> show(Stage.Ready(car))
             car.running == car.selected && chosen?.proven == true -> show(Stage.Done(car, fresh = false))
@@ -182,11 +205,17 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
 
     fun install() = work {
         show(Stage.Installing(0, state.value.pack?.files ?: 0, ""))
-        val reply = headUnit.install(state.value.target) { done, total, file ->
+        val withoutCoding = BuildConfig.EXPERIMENTAL && bare && state.value.stick.uncoded
+        val reply = headUnit.install(state.value.target, withoutCoding) { done, total, file ->
             show(Stage.Installing(done, total, file))
         }
         when (reply) {
             is Reply.Ok -> {
+                reply.value?.let { access ->
+                    store.save(access)
+                    state.update { it.copy(access = access) }
+                }
+                restarted = false
                 state.update { it.copy(resume = false) }
                 show(Stage.NeedsReboot())
             }
@@ -207,6 +236,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         if (reply is Reply.Failed && reply.trouble != Trouble.Dropped) {
             show(if (reply.trouble == Trouble.Unreachable) Stage.Silent else Stage.Failed(reply.detail, step = 2))
         } else {
+            restarted = true
             watch()
         }
     }
@@ -239,9 +269,9 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
             return show(if (reply.trouble == Trouble.Unreachable) Stage.Silent else Stage.Failed(reply.detail, step = 2))
         }
         // The old boot still answers for a moment
-        withTimeoutOrNull(STILL_UP) { while (headUnit.state(state.value.target) is Reply.Ok) delay(ASK_AGAIN) }
+        withTimeoutOrNull(STILL_UP) { while (ask() is Reply.Ok) delay(ASK_AGAIN) }
         while (true) {
-            val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
+            val car = (ask() as? Reply.Ok)?.value
             if (removing) {
                 if (car != null && car.running == null && car.slots.values.all { it.version == null }) return show(Stage.Removed)
             } else if (car?.running != null && (car.entry.live || !car.entry.open)) {
@@ -261,9 +291,11 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
             // Android gives up on a network that is not back in time
             if (state.value.road == Road.Wifi && state.value.link == Link.Refused && joins++ < MOST_JOINS) joinAgain()
             val waited = SystemClock.elapsedRealtime() - since
-            val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
+            val car = (ask() as? Reply.Ok)?.value
             val slot = car?.selected
             when {
+                // SSH answers long before iDrive loads anything, but not this long
+                car != null && car.running == null && bare && waited > NOT_LOADED -> return show(Stage.NotLoaded(car))
                 car == null || car.running == null ->
                     show(Stage.Restarting(since, slow = waited > SLOW))
                 // Still the boot from before the install
@@ -430,7 +462,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         viewModelScope.launch {
             state.update { it.copy(switching = true) }
             val text = change()
-            val car = (headUnit.state(state.value.target) as? Reply.Ok)?.value
+            val car = (ask() as? Reply.Ok)?.value
             state.update { ui ->
                 val stage = when (val stage = ui.stage) {
                     is Stage.Ready -> car?.let { Stage.Ready(it) }
@@ -557,6 +589,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         const val ASK_AGAIN = 4_000L
         const val ASK_GITHUB_AGAIN = 3_600_000L
         const val STILL_UP = 60_000L
+        const val NOT_LOADED = 4 * 60_000L
         const val DRIVES_AGAIN = 1_500L
         const val MOST_JOINS = 5
         const val SLOW = 6 * 60_000L

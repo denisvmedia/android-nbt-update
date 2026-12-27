@@ -20,6 +20,7 @@ import nbt_aa_installer as nbt  # noqa: E402
 import about  # noqa: E402
 import coding as codingmod  # noqa: E402
 import access  # noqa: E402
+import uncoded  # noqa: E402
 import wireless as wifi  # noqa: E402
 from english import tr  # noqa: E402
 
@@ -92,10 +93,11 @@ def read_state(unit):
     flags = [n for n in nbt.listing(unit, nbt.RT_DIR) if n.startswith(('hud', 'cluster-', 'guidance', 'wifi'))]
     more = wifi.read(unit, {'request': "cat '%s/request'" % nbt.UPDATE_DIR,
                             'staged': "cat '%s/slot/version'" % nbt.UPDATE_DIR,
-                            'software': "cat '%s'" % about.SOFTWARE_FILE,
+                            'software': "cat '%s'" % about.SOFTWARE_FILE, 'srm': "cat '%s'" % nbt.SRM_CFG,
                             'bt': "ls '%s/bt'" % nbt.RT_DIR, 'usb': "ls '%s/usb'" % nbt.RT_DIR})
     return {'software': about.software(more['software']), 'evo': about.is_evo(more['software']),
             'running': running, 'booted': info.get('selected'),
+            'srm': uncoded.is_ours(more['srm']),
             'selected': selected, 'slots': slots, 'flags': flags, 'access': access.state(access.look(unit)),
             'staged': more['staged'].strip() if more['request'].startswith('install ') else None,
             'ticked': any(name.endswith('.on') for name in (more['bt'] + '\n' + more['usb']).split())}
@@ -120,8 +122,9 @@ def check(args):
         unit.close()
 
 
-def update(unit):
-    """Hand the package over: the head unit's loader moves it into the free slot at the next start."""
+def update(unit, srm=False):
+    """Hand the package over: the head unit's loader moves it into the free slot at the next start. srm: for a head unit
+    without REMOTE_HMI in its coding, see uncoded.py."""
     version = nbt.load_manifest()['version']
     running, _ = nbt.slot_state(unit)
     for slot in 'ab':
@@ -130,7 +133,7 @@ def update(unit):
             # This version did not last 2 minutes here, and the loader throws away a package it has already failed
             # with. Without the mark it tries again; iDrive's About page does the same when a slot is chosen.
             unit.run("rm -f '%s/%s'" % (folder, nbt.SLOT_MARK))
-    nbt.install(unit, print)
+    nbt.install(unit, print, srm=srm)
 
 
 def install(args):

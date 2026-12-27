@@ -60,7 +60,8 @@ If something goes wrong, the plug-in can also be switched off with a USB stick, 
 until the battery is disconnected.
 
 **No plug-in in the car yet?** `nbt-update-experimental.apk` can put it there from a USB stick, without a laptop, a cable, or
-SSH. Nobody has tried that in a car yet, so read [how it works](docs/USB-STICK.md) first.
+SSH. It also installs into a car without `REMOTE_HMI` in its coding, from the stick or over SSH. Nobody has tried either in a
+car yet, so read [how it works](docs/USB-STICK.md) first.
 
 **Without the app.** `nbt-update-termux.zip` holds the same functions as a menu for Termux or any computer with Python:
 unpack it, install `paramiko>=3.4,<4`, and run `nbt.py`. In Termux `setup.sh` does the preparation. The menu is in Russian.
