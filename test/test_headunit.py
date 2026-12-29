@@ -219,6 +219,26 @@ class HeadUnit(unittest.TestCase):
         self.assertTrue(json.loads(bridge.close_wifi(*LOGIN, Sink()))['ok'])
         self.wait(lambda: not state(login)['ok'], 'port %d to close' % WIFI_PORT)
 
+    def test_manual_wifi_logs(self):
+        """The owner enabled the two services in iDrive. No cable setup or update on the phone."""
+        headunit('/headunit/wireless.sh running; touch "$RT/web-server" "$RT/ssh-server"; '
+                 'printf "user=admin\\npassword=local-test-only\\n" > "$RT/remote.conf"')
+        login = (HOST, WIFI_PORT, 'admin', 'local-test-only')
+        self.wait(lambda: state(login)['ok'], 'the existing Wi-Fi login')
+        with tempfile.TemporaryDirectory() as folder:
+            answer = json.loads(bridge.logs(*login, folder, FACTS, Sink()))
+            self.assertTrue(answer['ok'], answer)
+            with zipfile.ZipFile(answer['file']) as archive:
+                self.assertIsNone(archive.testzip())
+                self.assertIn('wireless.txt', archive.namelist())
+                self.assertIn(OLD, archive.read('car.txt').decode())
+                for name in archive.namelist():
+                    self.assertNotIn(login[3].encode(), archive.read(name))
+        after = state(login)
+        self.assertEqual(after['slots']['a']['version'], OLD)
+        self.assertIsNone(after['staged'])
+        self.assertEqual(self.boots(), '0')
+
     def stick(self, srm=False):
         """The update file for a USB stick and the login that comes with it."""
         with tempfile.TemporaryDirectory() as folder:

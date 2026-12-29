@@ -65,10 +65,12 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
             }
             take(pack)
             launch { releases.online().collect { askGitHub() } }
-            val network = state.map { ui -> ui.access?.takeIf { ui.road == Road.Wifi }?.let { Triple(it.ssid, it.key, it.named) } }
+            val network = state.map { it.wifi?.network }
             combine(network.distinctUntilChanged(), attempt) { wifi, _ -> wifi }.flatMapLatest { wifi ->
-                if (wifi == null) ethernetLink(app) else carWifiLink(app, wifi.first, wifi.second, wifi.third)
-            }.collect { link ->
+                val links = if (wifi == null) ethernetLink(app) else carWifiLink(app, wifi)
+                links.map { wifi to it }
+            }.collect { (wifi, link) ->
+                if (wifi != state.value.wifi?.network) return@collect
                 state.update { it.copy(link = link) }
                 if (!working) look()
             }
@@ -178,7 +180,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         val now = state.value
         val reply = headUnit.state(now.target)
         val silent = reply is Reply.Failed && (reply.trouble == Trouble.Unreachable || reply.trouble == Trouble.Dropped)
-        if (!silent || now.road != Road.Cable || now.access == null) return reply
+        if (!silent || now.road != Road.Cable || now.access == null || now.access.manual) return reply
         val other = now.access.target.copy(host = now.cable.host)
         if (other == now.cable) return reply
         val second = headUnit.state(other)
@@ -187,6 +189,12 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
     }
 
     private suspend fun settle(car: Car) {
+        val now = state.value
+        val verified = now.verifiedWifi()
+        if (verified !== now) {
+            store.save(verified.access)
+            state.value = verified
+        }
         bare = car.running == null
         writeDown()
         learnName()
@@ -328,14 +336,21 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
     fun travel(road: Road) {
         if (working || road == state.value.road) return
         search?.cancel()
-        state.update { it.copy(road = road, link = if (road == Road.Wifi) Link.Joining else Link.None) }
+        state.update { it.copy(road = road, pendingWifi = null, settings = null,
+            link = if (road == Road.Wifi) Link.Joining else Link.None) }
         look()
+    }
+
+    fun connectWifi(login: WifiAccess) {
+        if (working || state.value.switching || state.value.savingLogs) return
+        state.update { it.tryWifi(login) }
+        if (state.value.link == Link.Refused) joinAgain() else look()
     }
 
     /** For the next time: asked for by its full name, Android joins the network without a list to choose from. Not used right
      *  away, a new request would drop the connection. */
     private suspend fun learnName() {
-        val access = state.value.access?.takeIf { state.value.road == Road.Wifi && !it.named } ?: return
+        val access = state.value.wifi?.takeIf { !it.named } ?: return
         val (ssid, key) = (headUnit.network(state.value.target) as? Reply.Ok)?.value ?: return
         store.save(access.copy(ssid = ssid, key = key, named = true))
     }
@@ -366,7 +381,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
             val file = File(app.cacheDir, "stick.bin")
             val trouble = try {
                 // The file always has the plug-in's own user and port
-                val before = state.value.access?.takeIf { it.user == "admin" && it.port == 8000 }
+                val before = state.value.access?.takeIf { !it.manual && it.user == "admin" && it.port == 8000 }
                 val update = headUnit.updateFile(file, before, state.value.stick.uncoded)
                 put(app, update, target)
                 val access = before ?: update.access
@@ -447,7 +462,7 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
         when (headUnit.closeWifi(state.value.target)) {
             is Reply.Ok -> {
                 store.save(null)
-                state.update { it.copy(access = null) }
+                state.update { it.copy(access = null, pendingWifi = null, road = Road.Cable) }
                 tr("Доступ по Wi-Fi выключен. Голова закроет его при следующем запуске.",
                     "Access over Wi-Fi is off. The head unit closes it at its next start.")
             }
@@ -546,14 +561,9 @@ class UpdateModel(private val app: Application) : AndroidViewModel(app) {
     fun noticeShown() = state.update { it.copy(notice = null) }
 
     fun connectTo(target: Target) {
-        val access = state.value.access
-        if (state.value.road == Road.Wifi && access != null) {
-            val known = access.copy(user = target.user, password = target.password)
-            store.save(known)
-            state.update { it.copy(access = known) }
-        } else {
-            state.update { it.copy(cable = target) }
-        }
+        val access = state.value.wifi
+        if (access != null) return connectWifi(access.copy(user = target.user, password = target.password))
+        state.update { it.copy(cable = target) }
         if (!working) look()
     }
 

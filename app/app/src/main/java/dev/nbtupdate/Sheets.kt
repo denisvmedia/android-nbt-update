@@ -80,13 +80,76 @@ fun LogSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Журна
 }
 
 @Composable
-fun ConnectionSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(tr("Подключение", "Connection"), close) {
+fun ConnectionSheet(ui: Ui, actions: Actions, manualWifi: () -> Unit, close: () -> Unit) = Sheet(tr("Подключение", "Connection"), close) {
     if (ui.road == Road.Cable) HeadUnitForm(ui.cable, actions, close)
-    ui.access?.let { WifiLogin(it, ui, actions) }
+    if (ui.canConfigureWifi) {
+        CardButton(tr("Параметры Wi-Fi", "Wi-Fi connection details"), true, manualWifi)
+        if (ui.road == Road.Wifi) TextButton({ actions.travel(Road.Cable); close() }, Modifier.fillMaxWidth()) {
+            Text(tr("По кабелю", "Use the cable"))
+        }
+    }
+    if (ui.pendingWifi == null) ui.access?.let { WifiLogin(it, ui, actions) }
     if (ui.stage is Stage.Ready || ui.stage is Stage.Done) {
         PluginSettings(ui, actions)
         RemovePluginSection(actions, close)
     }
+}
+
+private val Ui.canConfigureWifi get() = !switching && !savingLogs && pack != null &&
+    stage !is Stage.Installing && stage !is Stage.Restarting && stage !is Stage.NeedsReboot
+
+@Composable
+fun ManualWifiSheet(ui: Ui, actions: Actions, close: () -> Unit) = Sheet(
+    tr("Подключение по Wi-Fi", "Connect over Wi-Fi"), close,
+) {
+    // Keep credentials out of saved instance state. Never fill in a saved password for another car.
+    var form by remember {
+        val previous = ui.pendingWifi
+        mutableStateOf(if (previous == null) ManualWifi() else ManualWifi(previous.user, previous.password,
+            previous.port.toString(), !previous.joinedOnly, previous.ssid, previous.key))
+    }
+    Quiet(tr("На голове удерживай BACK, нажми OPTION → Settings → System → Developer Options. Включи веб-интерфейс и SSH/SFTP на порту 8000.",
+        "Hold BACK, press OPTION → Settings → System → Developer Options. Enable the web interface and SSH/SFTP on port 8000."))
+    Quiet(tr("Выключи Bluetooth, чтобы отключить Android Auto. Подключись к Wi-Fi машины и вернись сюда.",
+        "Turn off Bluetooth to disconnect Android Auto. Join the car’s Wi-Fi and return here."))
+    CardButton(tr("Настройки Wi-Fi", "Wi-Fi settings"), true, actions.wifiSettings)
+    Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(form.user, { form = form.copy(user = it) }, Modifier.weight(2f),
+            label = { Text(tr("Имя пользователя", "Username")) }, singleLine = true)
+        OutlinedTextField(form.port, { form = form.copy(port = it) }, Modifier.weight(1f),
+            label = { Text(tr("Порт", "Port")) }, singleLine = true, isError = form.portNumber == null,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number))
+    }
+    SecretField(tr("Пароль головы", "Head unit password"), form.password) { form = form.copy(password = it) }
+    Quiet(tr("Используй пароль веб-интерфейса. Заводской пароль смени на вкладке Password по адресу https://192.168.105.1:8000/",
+        "Use the web interface password. Change the factory password on the Password tab at https://192.168.105.1:8000/"))
+    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+        Text(tr("Запомнить сеть и вход", "Remember network and login"), Modifier.weight(1f))
+        Switch(form.rememberNetwork, { form = form.copy(rememberNetwork = it) })
+    }
+    if (form.rememberNetwork) {
+        Quiet(tr("Для подключения из приложения введи данные сети. После успешного входа они заменят сохранённые на телефоне.",
+            "Enter the Wi-Fi details so the app can join for you. A successful login replaces the saved connection on this phone."))
+        OutlinedTextField(form.ssid, { form = form.copy(ssid = it) }, Modifier.fillMaxWidth(),
+            label = { Text(tr("Имя сети Wi-Fi", "Wi-Fi network name")) }, singleLine = true,
+            isError = form.ssid.isNotEmpty() && !form.validName)
+        SecretField(tr("Пароль Wi-Fi", "Wi-Fi password"), form.key, form.key.isNotEmpty() && !form.validKey) {
+            form = form.copy(key = it)
+        }
+        Quiet(tr("Пароль Wi-Fi — от 8 до 63 символов ASCII.", "Wi-Fi password length is 8 to 63 ASCII characters."))
+    }
+    val login = form.login()
+    Button({ login?.let { actions.connectWifi(it); close() } }, Modifier.fillMaxWidth().heightIn(min = 56.dp),
+        enabled = login != null && ui.canConfigureWifi, shape = MaterialTheme.shapes.large) {
+        Text(tr("Подключиться", "Connect"))
+    }
+}
+
+@Composable
+private fun SecretField(label: String, value: String, invalid: Boolean = false, change: (String) -> Unit) {
+    OutlinedTextField(value, change, Modifier.fillMaxWidth(), label = { Text(label) }, singleLine = true,
+        isError = invalid, visualTransformation = PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password))
 }
 
 /** Audio gain and persistent logging, read from the head unit and changed over SSH. */
@@ -156,10 +219,10 @@ private fun WifiLogin(access: WifiAccess, ui: Ui, actions: Actions) {
         color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyMedium)
     Column {
         CopyRow(tr("Сеть", "Network"), access.name, actions.copy)
-        CopyRow(tr("Пароль сети", "Network password"), access.key, actions.copy)
-        CopyRow(tr("Адрес", "Address"), "http://${access.host}:${access.port}/", actions.copy)
+        if (!access.manual) CopyRow(tr("Пароль сети", "Network password"), access.key, actions.copy)
+        CopyRow(tr("Адрес", "Address"), "https://${access.host}:${access.port}/", actions.copy)
         CopyRow(tr("Имя", "User"), access.user, actions.copy)
-        CopyRow(tr("Пароль", "Password"), access.password, actions.copy)
+        if (!access.manual) CopyRow(tr("Пароль", "Password"), access.password, actions.copy)
     }
     val connected = ui.stage is Stage.Ready || ui.stage is Stage.Done
     TextButton(actions.closeWifi, Modifier.fillMaxWidth().heightIn(min = 48.dp), enabled = connected && !ui.switching) {

@@ -140,6 +140,8 @@ class GalleryActivity : ComponentActivity() {
             inCar.copy(stage = Stage.Ready(before), shelf = shelf.copy(fetching = Fetching(NEXT, 0.4f))),
             inCar.copy(stage = Stage.Ready(after), pack = Pack(OLD, 45), shelf = shelf),
         ).map { it to null } + listOf(
+            inCar.copy(stage = Stage.NoCable, link = Link.None) to Sheet.ManualWifi,
+            onAir.copy(stage = Stage.Joining, link = Link.Joining, access = null, pendingWifi = access.copy(ssid = "", key = "")) to null,
             inCar.copy(stage = Stage.NoCable, link = Link.None, access = access, book = book) to Sheet.Car,
             inCar.copy(stage = Stage.Done(after, fresh = false), access = access, settings = Settings(6, true)) to Sheet.Connection,
             inCar.copy(stage = Stage.NoCable, link = Link.None, shelf = shelf, book = book) to Sheet.Versions,

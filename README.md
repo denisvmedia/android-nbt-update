@@ -33,8 +33,9 @@ for the first install without a cable. All versions are on the [releases page](.
 | **Updates over the car's Wi-Fi** | no | **no**, once it is switched on | the one you installed with |
 | **Install or update over the cable** | no | yes | [`nbt-update.apk`](https://github.com/denisvmedia/android-nbt-update/releases/latest/download/nbt-update.apk) |
 
-After an install from the stick, the way in over Wi-Fi is ready. If you came in over the cable, you need it once more to
-[switch Wi-Fi on](docs/WIFI-UPDATE.md), and then it can stay in the drawer.
+After a USB stick install, Wi-Fi access is ready. If the plug-in is already installed, you can
+[connect manually and save logs](docs/WIFI-UPDATE.md#connect-without-a-cable) without replacing your build.
+With an ENET cable, the app can [set up access for you](docs/WIFI-UPDATE.md#once-with-the-cable).
 
 **No cable, no SSH?** Take the USB stick: [here are the steps](docs/USB-STICK.md). At your own risk.
 

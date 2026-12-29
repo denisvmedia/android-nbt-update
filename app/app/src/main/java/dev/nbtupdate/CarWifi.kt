@@ -35,7 +35,8 @@ private const val FIRST_LOOK = 1_500L
  * although it has no internet. With Bluetooth on nothing is asked for: the car would start Android Auto over this network
  * and close the port to the head unit.
  */
-fun carWifiLink(context: Context, ssid: String, key: String, named: Boolean): Flow<Link> = callbackFlow {
+fun carWifiLink(context: Context, wifi: WifiNetwork): Flow<Link> = callbackFlow {
+    val (ssid, key, named) = wifi
     val connectivity = context.getSystemService(ConnectivityManager::class.java)
     val main = Handler(Looper.getMainLooper())
     var current: Network? = null
@@ -89,7 +90,6 @@ fun carWifiLink(context: Context, ssid: String, key: String, named: Boolean): Fl
                 report()
             }
         }
-        asked = callback
         val network = WifiNetworkSpecifier.Builder().setWpa2Passphrase(key).apply {
             // With only the beginning of the name Android lets the user choose
             if (named) setSsid(ssid) else setSsidPattern(PatternMatcher(ssid, PatternMatcher.PATTERN_PREFIX))
@@ -99,6 +99,7 @@ fun carWifiLink(context: Context, ssid: String, key: String, named: Boolean): Fl
                 .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).setNetworkSpecifier(network).build(),
             callback, main, ASK_FOR,
         )
+        asked = callback
     }
 
     // The user may have joined the network in Android's settings
@@ -106,20 +107,29 @@ fun carWifiLink(context: Context, ssid: String, key: String, named: Boolean): Fl
         override fun onLinkPropertiesChanged(network: Network, link: LinkProperties) = took(network, link)
         override fun onLost(network: Network) = lost(network)
     }
-    connectivity.registerNetworkCallback(
+    // When the user types a network name and key, require Android to confirm that specific network.
+    if (!wifi.requestOnly) connectivity.registerNetworkCallback(
         NetworkRequest.Builder().addTransportType(NetworkCapabilities.TRANSPORT_WIFI)
             .removeCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET).build(), seen, main,
     )
     launch {
         while (isActive) {
-            val free = address == null && asked == null && !refused && !bluetoothOn(context)
-            if (free && SystemClock.elapsedRealtime() >= askAt) ask()
+            val free = ssid.isNotEmpty() && address == null && asked == null && !refused && !bluetoothOn(context)
+            if (free && SystemClock.elapsedRealtime() >= askAt) {
+                try {
+                    ask()
+                } catch (_: IllegalArgumentException) {
+                    refused = true
+                } catch (_: SecurityException) {
+                    refused = true
+                }
+            }
             report()
             delay(500)
         }
     }
     awaitClose {
-        connectivity.unregisterNetworkCallback(seen)
+        if (!wifi.requestOnly) connectivity.unregisterNetworkCallback(seen)
         asked?.let(connectivity::unregisterNetworkCallback)
         connectivity.bindProcessToNetwork(null)
     }

@@ -16,23 +16,32 @@ const val CAR_WIFI = "192.168.105."
 /** How the phone reaches the head unit. */
 enum class Road { Cable, Wifi }
 
+/** Changing only the login must not drop an active Wi-Fi request. */
+data class WifiNetwork(val ssid: String, val key: String, val named: Boolean, val requestOnly: Boolean)
+
 /** The car's network and the login of the head unit in it, see access.py. named: false while only the beginning of the
  *  network's name is known, after an installation from a USB stick. */
 data class WifiAccess(
     val ssid: String, val key: String, val host: String, val port: Int, val user: String, val password: String,
     val named: Boolean = true,
+    /** A login supplied for this Wi-Fi network must not be reused on a cable or written to a USB stick. */
+    val manual: Boolean = false,
 ) {
     val target get() = Target(host, port, password, user)
+    /** Empty network fields mean the owner joined the network in Android. Never persist that session. */
+    val joinedOnly get() = ssid.isEmpty()
+    val network get() = WifiNetwork(ssid, key, named, requestOnly = manual && !joinedOnly)
 
     /** For the user. */
     val name get() = if (named) ssid else "${ssid.trim()} …"
 
     fun json(): JSONObject = JSONObject().put("ssid", ssid).put("key", key).put("host", host).put("port", port)
-        .put("user", user).put("password", password).put("named", named)
+        .put("user", user).put("password", password).put("named", named).put("manual", manual)
 
     companion object {
         fun from(json: JSONObject) = WifiAccess(json.getString("ssid"), json.getString("key"), json.getString("host"),
-            json.getInt("port"), json.getString("user"), json.getString("password"), json.optBoolean("named", true))
+            json.getInt("port"), json.getString("user"), json.getString("password"), json.optBoolean("named", true),
+            json.optBoolean("manual", false))
     }
 }
 
@@ -149,6 +158,8 @@ data class Ui(
     val road: Road = Road.Cable,
     /** Known once the way in over Wi-Fi was switched on from this phone. */
     val access: WifiAccess? = null,
+    /** A manual login, kept separate until the head unit accepts it. */
+    val pendingWifi: WifiAccess? = null,
     /** The switch is being turned right now. */
     val switching: Boolean = false,
     val pack: Pack? = null,
@@ -170,7 +181,19 @@ data class Ui(
     /** The plug-in settings read from the head unit. */
     val settings: Settings? = null,
 ) {
-    val target get() = access?.target?.takeIf { road == Road.Wifi } ?: cable
+    val wifi get() = (pendingWifi ?: access)?.takeIf { road == Road.Wifi }
+    val target get() = wifi?.target ?: cable
+
+    fun tryWifi(login: WifiAccess): Ui = copy(
+        road = Road.Wifi, pendingWifi = login, settings = null,
+        link = if (wifi?.network == login.network) link else Link.Joining,
+    )
+
+    fun verifiedWifi(): Ui {
+        val login = pendingWifi ?: return this
+        if (road != Road.Wifi || login.joinedOnly) return this
+        return copy(access = login, pendingWifi = null)
+    }
 
     /** Not while files are on their way or the head unit starts: the other build would be compared with this one. */
     val mayChangePack get() = pack != null && shelf.fetching == null && stage !is Stage.Installing && stage !is Stage.Restarting
