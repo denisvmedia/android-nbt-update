@@ -86,6 +86,8 @@ class Actions(
     val examine: (Boolean) -> Unit = {},
     val askForBluetooth: () -> Unit = {},
     val connectTo: (Target) -> Unit = {},
+    val connectWifi: (WifiAccess) -> Unit = {},
+    val wifiSettings: () -> Unit = {},
     val travel: (Road) -> Unit = {},
     val joinAgain: () -> Unit = {},
     val openWifi: () -> Unit = {},
@@ -113,7 +115,7 @@ class Actions(
     val noticeShown: () -> Unit = {},
 )
 
-enum class Sheet { Log, Connection, Wireless, Car, Versions, Stick }
+enum class Sheet { Log, Connection, ManualWifi, Wireless, Car, Versions, Stick }
 
 @Composable
 fun UpdateScreen(ui: Ui, actions: Actions, open: Sheet? = null) {
@@ -132,7 +134,7 @@ fun UpdateScreen(ui: Ui, actions: Actions, open: Sheet? = null) {
     Scaffold(
         topBar = { TopBar(actions.speak) { sheet = it } },
         bottomBar = {
-            BottomActions(ui, actions) {
+            BottomActions(ui, actions, { sheet = Sheet.ManualWifi }) {
                 actions.askForBluetooth()
                 sheet = Sheet.Wireless
             }
@@ -160,7 +162,8 @@ fun UpdateScreen(ui: Ui, actions: Actions, open: Sheet? = null) {
     }
     when (sheet) {
         Sheet.Log -> LogSheet(ui, actions) { sheet = null }
-        Sheet.Connection -> ConnectionSheet(ui, actions) { sheet = null }
+        Sheet.Connection -> ConnectionSheet(ui, actions, { sheet = Sheet.ManualWifi }) { sheet = null }
+        Sheet.ManualWifi -> ManualWifiSheet(ui, actions) { sheet = null }
         Sheet.Wireless -> WirelessSheet(ui, actions) { sheet = null }
         Sheet.Car -> CarSheet(ui, actions) { sheet = null }
         Sheet.Versions -> VersionsSheet(ui, actions) { sheet = null }
@@ -257,8 +260,8 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
 
         Stage.NoCable -> {
             Heading(tr("Подключи телефон к машине", "Connect the phone to the car"),
-                tr("Приложение само заметит кабель и пойдёт дальше.",
-                    "The app notices the cable by itself and goes on."))
+                tr("Плагин уже стоит? Подключись по Wi-Fi. Кабель ENET приложение заметит само.",
+                    "Already have the plug-in? Connect over Wi-Fi. The app detects an ENET cable automatically."))
             PackCard(ui, versions)
             Card {
                 Numbered(1, tr("Включи зажигание", "Turn the ignition on"),
@@ -273,10 +276,6 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
             }
             if (ui.resume) ResumeNote()
             StickCard(stick)
-            if (ui.access == null) {
-                Quiet(tr("Кабель нужен только в первый раз. Потом приложение предложит включить доступ по Wi-Fi.",
-                    "The cable is only needed the first time. After that the app offers access over Wi-Fi."))
-            }
         }
 
         Stage.BluetoothOn -> {
@@ -294,8 +293,10 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
 
         Stage.Joining -> {
             Heading(tr("Подключаемся к Wi-Fi машины", "Joining the car's Wi-Fi"),
-                tr("Когда Android спросит про сеть «${ui.access?.name}», разреши подключение.",
-                    "When Android asks about the network \"${ui.access?.name}\", allow it."))
+                if (ui.wifi?.joinedOnly == true) tr("Выбери сеть BMW в настройках Wi-Fi и останься в ней без интернета. Затем вернись сюда.",
+                    "Join the BMW network in Wi-Fi settings, stay connected without internet, then return here.")
+                else tr("Когда Android спросит про сеть «${ui.wifi?.name}», разреши подключение.",
+                    "When Android asks about the network \"${ui.wifi?.name}\", allow it."))
             Card {
                 Bullet(
                     tr("Зажигание включено, экран iDrive горит.", "The ignition is on and the iDrive screen is lit."))
@@ -307,14 +308,15 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
 
         Stage.NoWifi -> {
             Heading(tr("Не подключились к Wi-Fi", "Could not join the Wi-Fi"),
-                tr("Сеть «${ui.access?.name}» не нашлась, или подключение не разрешили.",
-                    "The network \"${ui.access?.name}\" was not found, or the request was declined."))
+                tr("Проверь имя сети «${ui.wifi?.name}» и пароль Wi-Fi. Разреши Android подключиться.",
+                    "Check the network name \"${ui.wifi?.name}\" and Wi-Fi password. Allow Android to connect."))
             Card {
                 Bullet(tr("Проверь зажигание и свисток в USB машины.",
                     "Check the ignition and the Wi-Fi stick in the car's USB port."))
                 Bullet(tr("Телефон должен быть отмечен в Settings → Connections → Wireless.",
                     "The phone has to be ticked in Settings → Connections → Wireless."))
-                Bullet(tr("Подойди ближе к машине и попробуй ещё раз.", "Move closer to the car and try again."))
+                Bullet(tr("Чтобы изменить данные сети, нажми на ползунки вверху и выбери «Параметры Wi-Fi».",
+                    "To change the network details, tap the sliders above and choose Wi-Fi connection details."))
             }
         }
 
@@ -382,7 +384,8 @@ private fun Page(ui: Ui, actions: Actions, versions: () -> Unit, stick: () -> Un
                     "After a start or after Android Auto it needs a couple of minutes."))
                 Bullet(tr("Доступ включали только что? Он заработает после перезагрузки головы.",
                     "Access was switched on just now? It works after the head unit restarts."))
-                Bullet(tr("Не помогло? Подключись по кабелю.", "No luck? Connect with the cable."))
+                Bullet(tr("Проверь в Developer Options обе настройки порта 8000 — веб-интерфейс и SSH.",
+                    "In Developer Options, check both port 8000 settings, the web interface and SSH."))
             } else Card {
                 Bullet(
                     tr("Зажигание включено, экран iDrive горит.", "The ignition is on and the iDrive screen is lit."))
@@ -661,27 +664,31 @@ fun CardButton(text: String, enabled: Boolean, action: () -> Unit) = FilledTonal
 // ------------------------------------------------------------------------------------------------ the buttons
 
 @Composable
-private fun BottomActions(ui: Ui, actions: Actions, openWireless: () -> Unit) {
+private fun BottomActions(ui: Ui, actions: Actions, manualWifi: () -> Unit, openWireless: () -> Unit) {
     val stage = ui.stage
     val logs = tr("Сохранить логи", "Save logs") to actions.saveLogs
     val wireless = tr("Проверить Android Auto по Wi-Fi", "Check wireless Android Auto") to openWireless
     val cable = tr("По кабелю", "Use the cable") to { actions.travel(Road.Cable) }
-    val wifi = (tr("Подключиться по Wi-Fi", "Connect over Wi-Fi") to { actions.travel(Road.Wifi) })
-        .takeIf { ui.access != null }
+    val wifi = tr("Подключиться по Wi-Fi", "Connect over Wi-Fi") to {
+        if (ui.access == null) manualWifi() else actions.travel(Road.Wifi)
+    }
+    val editWifi = tr("Параметры Wi-Fi", "Wi-Fi connection details") to manualWifi
     val install = if (ui.shelf.fetching != null) tr("Скачиваем…", "Downloading…")
     else if (ui.resume) tr("Повторить", "Try again") else tr("Установить", "Install")
     val (main, more) = when (stage) {
         Stage.NoCable -> wifi to (tr("Настройки сети", "Network settings") to actions.networkSettings)
         Stage.BluetoothOn -> (tr("Настройки Bluetooth", "Bluetooth settings") to actions.bluetoothSettings) to cable
-        Stage.Joining -> null to cable
+        Stage.Joining -> (tr("Настройки Wi-Fi", "Wi-Fi settings") to actions.wifiSettings)
+            .takeIf { ui.wifi?.joinedOnly == true } to cable
         Stage.NoWifi -> (tr("Подключиться ещё раз", "Try again") to actions.joinAgain) to cable
         Stage.NoNetwork, is Stage.WrongAddress ->
             (tr("Открыть настройки", "Open settings") to actions.networkSettings) to wifi
         Stage.Sharing -> (tr("Открыть настройки", "Open settings") to actions.sharingSettings) to wifi
-        Stage.VpnInTheWay -> (tr("Открыть настройки VPN", "Open VPN settings") to actions.vpnSettings) to null
-        Stage.Silent -> if (ui.road == Road.Wifi) null to cable
+        Stage.VpnInTheWay -> (tr("Открыть настройки VPN", "Open VPN settings") to actions.vpnSettings) to cable.takeIf { ui.road == Road.Wifi }
+        Stage.Silent -> if (ui.road == Road.Wifi) editWifi to cable
         else wifi to (tr("Проверить сейчас", "Check now") to actions.look)
-        is Stage.Ready -> if (stage.car.evo) null to logs else (install to actions.install) to wireless.takeIf { ui.road == Road.Cable }
+        is Stage.Ready -> if (stage.car.evo) null to logs else (install to actions.install) to
+            (if (ui.road == Road.Cable) wireless else logs)
         Stage.Interrupted -> (tr("Повторить", "Try again") to actions.install) to null
         is Stage.NeedsReboot -> (tr("Перезагрузить голову", "Restart the head unit") to actions.reboot) to null
         is Stage.Restarting -> (if (ui.link == Link.Refused) tr("Подключиться к Wi-Fi",
@@ -695,7 +702,8 @@ private fun BottomActions(ui: Ui, actions: Actions, openWireless: () -> Unit) {
         is Stage.Failed -> if (ui.pack == null) null to null else (
             tr("Проверить ещё раз", "Check again") to actions.look) to logs
         Stage.Removed -> (tr("Проверить ещё раз", "Check again") to actions.look) to null
-        Stage.Starting, Stage.Searching, Stage.NeedPassword, is Stage.Installing -> null to null
+        Stage.NeedPassword -> if (ui.road == Road.Wifi) editWifi to cable else null to null
+        Stage.Starting, Stage.Searching, is Stage.Installing -> null to null
     }
     if (main == null && more == null) return
     val back = MaterialTheme.colorScheme.background

@@ -138,6 +138,16 @@ def main():
         phone.wait('In the app')
         assert build in phone.texts(), phone.texts()
         way.step('start')
+        # A fresh phone with no saved profile can reach the Wi-Fi login and return to the cable.
+        phone.tap('Connect over Wi-Fi')
+        phone.wait('Head unit password')
+        assert {'admin', '8000'} <= set(phone.texts()), phone.texts()
+        way.step('manual-wifi')
+        phone.fill(['admin', '8000', 'example-only'])
+        phone.tap('Connect', whole=True)
+        phone.wait('Turn Bluetooth off', "Joining the car's Wi-Fi")
+        phone.tap('Use the cable')
+        phone.wait('Connect over Wi-Fi')
         way.connect()
         way.update('own', PACK['version'], 'b')
 

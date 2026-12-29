@@ -44,6 +44,7 @@ class MainActivity : ComponentActivity() {
             findLogs = model::findLogs, fillIn = model::fillIn, speak = model::speak, examine = model::examine,
             askForBluetooth = ::askForBluetooth,
             connectTo = model::connectTo, travel = model::travel, joinAgain = model::joinAgain,
+            connectWifi = model::connectWifi, wifiSettings = { open(Intent(Settings.ACTION_WIFI_SETTINGS)) },
             openWifi = model::openWifi, closeWifi = model::closeWifi, restart = model::restart,
             bluetoothSettings = { open(Intent(Settings.ACTION_BLUETOOTH_SETTINGS)) }, networkSettings = ::openNetworkSettings,
             sharingSettings = { open(Intent("android.settings.TETHER_SETTINGS"), Intent(Settings.ACTION_WIRELESS_SETTINGS)) },

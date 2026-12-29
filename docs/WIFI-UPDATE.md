@@ -1,7 +1,7 @@
 # Updating over the car's Wi-Fi, without a cable
 
-You need the ENET cable once, to switch this on. After that the app reaches the head unit over the car's own Wi-Fi, and
-updates, logs, and the car's data work without a cable.
+If the plug-in is already running, you can connect over the car's Wi-Fi to save logs, read the car's data, or update.
+You can set up access in iDrive or let the app do it over ENET.
 
 ![Updating over Wi-Fi](wifi-update.png)
 
@@ -11,7 +11,25 @@ updates, logs, and the car's data work without a cable.
   update them by cable first.
 - A USB Wi-Fi stick that the [plug-in supports](https://github.com/valinet/nbt-aacp/blob/main/docs/WIRELESS.md). This was
   tested in a car with a Mercusys MA30N. The head unit's built-in Wi-Fi was not tried.
-- For the first time: an ENET cable and a USB-C to Ethernet adapter, set up as in the [README](../README.md#use).
+- For automatic setup over ENET, use a USB-C to Ethernet adapter as in the [README](../README.md#use).
+
+## Connect without a cable
+
+1. In the plug-in, hold **BACK**, press **OPTION**, and open **Settings → System → Developer Options**.
+   Turn on **Enable web interface on port 8000** and **Enable SSH and SFTP on port 8000**.
+   For logs across restarts, turn on **Logging → Enable persistent logging** and use **System → Reboot** before the test.
+2. Park, turn Bluetooth off in Android settings, and wait a couple of minutes after wireless Android Auto ends.
+   Join the BMW Wi-Fi in Android and stay connected even without internet. You need access to this network.
+3. On the head unit's [web interface](https://github.com/valinet/nbt-aacp/blob/main/docs/REMOTE.md)
+   at `https://192.168.105.1:8000/`, change the factory password under **Password**. This login gives full access
+   to the head unit. Keep it private.
+4. Tap **Connect over Wi-Fi** in NBT Update. If the phone already has a saved connection, use the sliders icon →
+   **Wi-Fi connection details**. Enter the web username (usually `admin`) and web password. For one session, leave
+   **Remember network and login** off. To have Android join the network for you, turn it on and enter the Wi-Fi
+   network name and password as well. A successful login replaces the previously saved connection.
+5. Tap **Connect**, then **Save logs**. The ZIP goes to Downloads. You can also use **Log → Head unit logs**.
+   Saving logs leaves the installed build alone. Save a ZIP after each test before shutting down the head unit.
+   Turn Bluetooth back on for your next drive.
 
 ## Once, with the cable
 
@@ -48,5 +66,5 @@ updates, logs, and the car's data work without a cable.
 
 ## Keep it safe
 
-Access over Wi-Fi is root access to the head unit. The app never leaves it on the default password, and you should not
-share the password it shows. To switch access off, tap the sliders icon while the app is connected.
+Access over Wi-Fi gives full control of the head unit. Automatic setup replaces the factory password. For manual
+setup, change it yourself. Turn the services off in Developer Options when you no longer need them.
